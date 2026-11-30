@@ -84,7 +84,7 @@ The two apps fit together: Interspace for one Space at a time, Multiverse for th
 Both listen to three-finger swipes, so they must agree who takes which one. While Multiverse runs
 its gesture it posts the distributed notification `com.cnrad.interspace.standAside` with
 `["active": true]`, and `false` when it is done. An Interspace build that listens for it stands
-aside for that time. A stock Interspace does not listen yet ([proposed in cnrad/interspace#8](https://github.com/cnrad/interspace/pull/8)), so with both running, a held swipe
+aside for that time. A stock Interspace does not listen yet, so with both running, a held swipe
 moves both apps at once: quit Interspace, or set its transition to **macOS Default**, until it does.
 
 ## How it works
