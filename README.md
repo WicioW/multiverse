@@ -1,0 +1,187 @@
+<p align="center">
+  <img src="assets/AppIcon-1024.png" width="128" alt="Multiverse icon">
+</p>
+
+<h1 align="center">Multiverse</h1>
+
+<p align="center">
+  <b>Jump across many macOS Spaces in one swipe.</b><br>
+  Hold three fingers on the trackpad, and all your desktops line up in a row.
+  Slide to the one you want, lift, and you are there.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/WicioW/multiverse" alt="Latest release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/WicioW/multiverse/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey" alt="License: PolyForm Noncommercial"></a>
+</p>
+
+<p align="center">
+  <img src="docs/readme/hero.png" width="800" alt="A row of macOS desktops over a blurred desktop. The one under the three fingers on the trackpad is large and labeled Music; its neighbors, Notes and Messages · Slack, are smaller and darker">
+</p>
+
+macOS moves one Space per three-finger swipe. With eight desktops, getting from the first to the
+last is seven swipes and seven animations. Multiverse adds a second gesture for the long trips:
+
+1. **Hold** three fingers still on the trackpad for 0.3 s.
+2. Your Spaces fan out into a **row of live-looking thumbnails**, over a blurred, dimmed copy of the
+   desktop you are on.
+3. **Slide** your fingers sideways. The thumbnail under your fingers grows and comes forward, like
+   an icon in the Dock with magnification; the ones around it shrink and dim.
+4. **Lift** your fingers. The chosen Space grows to full screen and macOS switches to it.
+
+- **Names under each thumbnail**: the apps with a big window on that Space ("Safari · Notes")
+- **A normal swipe stays normal**: a swipe without the hold is left to macOS (or to
+  [Interspace](#with-interspace)), so nothing changes in the gesture you already use
+- **Pictures stay on your Mac**: the thumbnails are kept in memory, never saved or sent
+- Lives in the menu bar, no Dock icon
+
+<p align="center">
+  <img src="docs/readme/demo.gif" width="800" alt="Three fingers rest on the trackpad while a ring fills, the desktop fans out into a row, the fingers slide from desktop 2 to desktop 7, and after the lift desktop 7 grows to full screen">
+</p>
+
+> The pictures here are rendered with the app's own layout code (`scripts/readme/shots.swift`),
+> with made-up desktops, not captured from a real screen.
+
+## Install
+
+Requires macOS 14 or later. Tested on macOS 27 with Apple Silicon and a built-in trackpad; the Intel
+build is untested.
+
+1. Download [Multiverse.dmg](https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg)
+   (always the latest [release](../../releases/latest)), open it and drag `Multiverse.app` to
+   `Applications`.
+2. Open it. Multiverse is not notarized by Apple, so macOS blocks the first launch. Go to
+   **System Settings → Privacy & Security**, scroll to the bottom (**Security**) and click
+   **Open Anyway**. Or, in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Multiverse.app
+   ```
+3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)), then choose
+   **Relaunch Multiverse** from its menu bar icon.
+4. Choose **Capture All Spaces** from the menu once. Multiverse visits each Space for a moment behind
+   a frozen picture of your screen, so the row has a picture of every desktop. After that it keeps
+   them fresh by itself: each Space is captured again when you arrive on it.
+
+The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
+release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
+checks that it is signed with the same key as this copy, replaces the app and restarts it. Nothing
+installs without that click, and an update keeps your permissions.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| **Accessibility** | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to tell the Dock to switch to the Space you picked |
+| **Screen & System Audio Recording** | To take the pictures of your Spaces that the row shows. Only the screen is captured, never audio |
+
+Without both, Multiverse does nothing and the normal swipe works as before.
+
+## With Interspace
+
+[Interspace](https://github.com/cnrad/interspace) replaces the animation of the normal Space swipe.
+The two apps fit together: Interspace for one Space at a time, Multiverse for the long jumps.
+
+Both listen to three-finger swipes, so they must agree who takes which one. While Multiverse runs
+its gesture it posts the distributed notification `io.github.wiciow.multiverse.active` with
+`["active": true]`, and `false` when it is done. An Interspace build that listens for it stands
+aside for that time. A stock Interspace does not listen yet, so with both running, a held swipe
+moves both apps at once: quit Interspace, or set its transition to **macOS Default**, until it does.
+
+## How it works
+
+Multiverse is built from the code of Interspace and keeps its parts:
+
+1. **Fingers**: the private `MultitouchSupport` framework reports raw finger positions. A drag
+   counts only when three fingers rested first for 0.3 s; any other drag is ignored until the
+   fingers lift.
+2. **The system swipe**: an event tap takes the Dock's own swipe events during a Multiverse gesture,
+   and only then.
+3. **Pictures**: macOS draws only the Space you are on, so each Space is captured with
+   ScreenCaptureKit while you are on it, and the far ones are kept compressed in memory.
+4. **The row**: a borderless window above everything draws the pictures with Core Animation.
+   The size of each thumbnail follows its distance from your fingers, the way the Dock magnifies
+   its icons.
+5. **The switch**: after you lift your fingers, Multiverse posts synthetic Dock swipes, one Space
+   at a time, below the row, then fades the row away when the real desktop is ready.
+
+## FAQ
+
+### Does it record my screen?
+It takes still pictures of your Spaces, which is why it needs the Screen Recording permission. They
+stay in the app's memory to draw the row; nothing is written to disk or sent anywhere. The only
+network request is the daily update check to `api.github.com`.
+
+### Does it use private APIs?
+Yes: `MultitouchSupport` for the fingers, CoreGraphics services for the list of Spaces and the
+windows on each, and a synthetic Dock swipe event whose format comes from macOS 27. It needs no
+changes to System Integrity Protection, but a macOS update can break it, and it cannot go to the
+App Store.
+
+### Why does macOS block the first launch?
+Notarization needs a paid Apple Developer Program membership, and Multiverse is free. Allow it once
+with **Open Anyway**.
+
+### A thumbnail shows only my wallpaper
+Multiverse has no picture of that Space yet: visit it once, or choose **Capture All Spaces**.
+
+### The gesture stopped working
+Choose **Quit** from the menu and open Multiverse again. The app writes a short diagnostic line to
+the system log once a minute; this shows them:
+```bash
+log show --last 1h --predicate 'subsystem == "io.github.wiciow.multiverse"' --style compact
+```
+Please attach that to an [issue](../../issues).
+
+### Known limits
+- One display at a time: the row shows the Spaces of the display under the pointer.
+- A hold while Mission Control is open is not handled.
+- The thumbnails are pictures from your last visit, not live video.
+- Long jumps finish one Space at a time below the row, so a jump of five Spaces can take a moment
+  longer to land.
+
+## Build from source
+
+Needs the Xcode Command Line Tools (`xcode-select --install`); no Xcode project.
+
+```bash
+scripts/setup-signing.sh   # one time: a local signing identity, so the permissions survive rebuilds
+scripts/bundle.sh          # builds build/Multiverse.app
+```
+
+A copy built from source has your Mac's signature, so it does not install releases; build again to
+update. A release (`dist/Multiverse-<version>.dmg` + SHA-256; `--publish` also creates the GitHub
+release) must be signed with the release key:
+
+```bash
+scripts/release.sh 0.1.0 --publish
+```
+
+README pictures (`docs/readme/`):
+```bash
+swiftc -O -parse-as-library Sources/Multiverse/Config.swift Sources/Multiverse/TransitionMath.swift \
+    scripts/readme/shots.swift -o .build/shots && .build/shots docs/readme
+```
+
+## Credits
+
+Multiverse is built on [Interspace](https://github.com/cnrad/interspace) by cnrad (MIT): the finger
+tracking, the Space pictures and the overlay come from it. The synthetic Dock swipe comes from
+[InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher) by jurplel (MIT). See
+[LICENSE-interspace](LICENSE-interspace).
+
+## Support
+
+Multiverse is free and stays free. If it helps you, you can buy me a coffee. It's a tip: it doesn't
+unlock features or buy priority for issues.
+
+<a href="https://ko-fi.com/wiciow"><img src="https://img.shields.io/badge/Ko--fi-Support%20Multiverse-FF5E5B?logo=kofi&logoColor=white" alt="Support Multiverse on Ko-fi"></a>
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): Multiverse is source-available, not open source in the OSI
+sense. You may read, change and use it for any noncommercial purpose (personal use, study, hobby
+projects, charities, schools). Selling it or using it commercially needs the author's permission:
+open an issue. The parts that come from Interspace stay under the MIT License in
+[LICENSE-interspace](LICENSE-interspace).

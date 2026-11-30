@@ -1,0 +1,28 @@
+# To fix
+
+## 1. After a restart every thumbnail is only the wallpaper
+
+Reported 2026-11-30: after Multiverse starts again, a held three-finger swipe shows a row of empty
+desktops (the wallpaper) instead of the open apps.
+
+- Likely cause: Multiverse keeps the pictures of the Spaces only in memory and, unlike Interspace,
+  does not visit all Spaces at launch (`AppDelegate`: removed so the two apps' launch visits do not
+  fight). A Space gets a picture only when the user arrives on it (`TransitionController.captureCurrentSpace`),
+  so right after a launch every other Space falls back to the wallpaper (`content(at:)`).
+- Options: visit all Spaces at launch again, but only when Interspace is not doing its own visit;
+  or keep the pictures on disk between launches. The README now promises "never saved", so that
+  needs a README change and an encrypted or app-only location.
+
+## 2. "Capture All Spaces" is slow, flickers, and ends on another Space
+
+Reported 2026-11-30: the screen flickers for several seconds and at the end macOS shows a
+different Space than the one the user started on.
+
+- Log of the visit at 23:02:08 (9 Spaces): the Dock reached each Space, but only 2 of 9 pictures
+  were taken; `Snapshotter.captureBelow` returned nil for index 2–8 ("visit: index N captured false").
+- The route goes to one end and back (`captureAllSpaces`), about 0.4 s per Space, so 9 Spaces take
+  about 6 s behind the frozen cover.
+- The visit ends with "visit end: on index 1", but the user saw another Space afterwards: check
+  `finishTour` and whether the cover's sample check (`tourOriginSample`) gives up before the Dock is back.
+- Check whether Interspace was running and reacted to the synthetic swipes during the visit
+  (Multiverse posts `io.github.wiciow.multiverse.active` while it visits).
