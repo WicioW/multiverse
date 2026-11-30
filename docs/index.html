@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<title>Jump across many Mac desktops in one swipe | Multiverse</title>
+<meta name="description" content="Free macOS menu bar app: hold three fingers on the trackpad and all your Spaces line up in a row. Slide to the one you want and lift. macOS 14 or later.">
+<link rel="canonical" href="https://wiciow.github.io/multiverse/">
+<link rel="icon" type="image/png" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Multiverse: jump across many Mac desktops in one swipe">
+<meta property="og:description" content="Hold three fingers on the trackpad, and all your Spaces line up in a row. Slide to the one you want, lift, and you are there. Free for macOS 14 or later.">
+<meta property="og:url" content="https://wiciow.github.io/multiverse/">
+<meta property="og:image" content="https://wiciow.github.io/multiverse/readme/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Multiverse","operatingSystem":"macOS 14 or later",
+ "applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+ "description":"Menu bar app for macOS: hold three fingers on the trackpad to see all Spaces in a row, slide to one and lift to switch to it.",
+ "downloadUrl":"https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg","url":"https://wiciow.github.io/multiverse/"}
+</script>
+<style>
+/* Spacing: 2 4 8 12 16 24 32 40 48 64 80 96. Type: Tailwind's scale. One curve for all motion. */
+:root {
+  --bg: #000000; --surface: #181818; --raised: #1F1F1F; --line: #313131;
+  --text: #FFFFFF; --muted: #9B9B9B; --accent: #5AC8FA; --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--bg); color: var(--text); font-family: "Geist", system-ui, sans-serif; font-size: 16px; line-height: 24px; -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 4px; border-radius: 4px; }
+h1, h2, h3 { text-wrap: balance; font-weight: 600; }
+p, li, td { text-wrap: pretty; }
+
+.heading-1 { font-size: 60px; line-height: 60px; }
+.heading-3 { font-size: 36px; line-height: 40px; }
+.heading-6 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.title-2 { font-size: 18px; line-height: 28px; font-weight: 500; }
+.body-3 { font-size: 16px; line-height: 24px; font-weight: 400; }
+.caption-2 { font-size: 14px; line-height: 20px; font-weight: 400; }
+.muted { color: var(--muted); }
+
+.skip { position: absolute; left: 16px; top: -64px; background: var(--raised); padding: 8px 12px; border-radius: 8px; z-index: 20; }
+.skip:focus { top: 16px; }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding-inline: 24px; }
+section { padding-block: 96px; }
+.center { text-align: center; }
+.lead { max-width: 680px; margin: 16px auto 0; color: var(--muted); }
+
+nav { position: fixed; top: 16px; left: 0; right: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 10; display: flex; align-items: center; gap: 24px;
+  padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 16px;
+  background: rgba(24, 24, 24, 0.7); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); white-space: nowrap; }
+nav > * { flex-shrink: 0; }
+nav .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
+nav .brand img { width: 24px; height: 24px; }
+nav .links { display: flex; gap: 24px; }
+nav .links a { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); text-decoration: none; transition: color 300ms var(--ease); }
+nav .links a:hover { color: var(--text); }
+
+.btn { display: inline-block; background: #FFFFFF; color: #000000; text-decoration: none; font-weight: 600; border-radius: 8px;
+  padding: 8px 12px; transition: transform 500ms var(--ease), opacity 300ms var(--ease); }
+.btn:hover { opacity: 0.85; }
+.btn:active { transform: scale(0.98); }
+.btn-sm { font-size: 14px; line-height: 20px; }
+.btn-lg { font-size: 18px; line-height: 28px; padding: 12px 24px; border-radius: 12px; }
+
+.hero { padding-block: 160px 64px; text-align: center; }
+.hero .icon { width: 96px; height: 96px; margin: 0 auto 24px; }
+.hero h1 { max-width: 760px; margin: 0 auto; background: linear-gradient(90deg, #FFFFFF, #9B9B9B); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 4px; }
+.hero .cta { margin-top: 32px; }
+.hero .proof { margin-top: 16px; }
+.shot { margin-top: 64px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+
+.tagline { padding-block: 96px; }
+.tagline p { max-width: 680px; margin: 0 auto; font-weight: 600; }
+.tagline span { opacity: 0.3; transition: opacity 500ms var(--ease); }
+.tagline span.on { opacity: 1; }
+
+/* Live demo, drawn on a canvas: page darkening extensions repaint CSS colors, not canvas pixels. */
+.stage { display: block; width: 100%; aspect-ratio: 16 / 10; margin-top: 48px; border: 1px solid var(--line); border-radius: 16px;
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.stage:active { cursor: grabbing; }
+.hint { margin-top: 16px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 48px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.card p { margin-top: 8px; color: var(--muted); }
+.steps { grid-template-columns: repeat(3, 1fr); }
+.steps .n { color: var(--muted); font-size: 14px; line-height: 20px; font-weight: 500; }
+.steps h3 { margin-top: 8px; }
+
+.table { margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 560px; }
+th, td { text-align: left; padding: 16px 24px; vertical-align: top; }
+th { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); background: var(--surface); }
+tr + tr td { box-shadow: inset 0 1px 0 var(--line); }
+
+.faq { max-width: 680px; margin: 48px auto 0; display: grid; gap: 12px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 24px; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details p { margin-top: 12px; color: var(--muted); }
+code { font-family: ui-monospace, "SF Mono", monospace; font-size: 14px; }
+
+footer { padding-block: 48px 64px; }
+footer .row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+footer a { color: var(--muted); text-decoration: none; transition: color 300ms var(--ease); }
+footer a:hover { color: var(--text); }
+footer p { margin-top: 24px; text-align: center; }
+
+.reveal { opacity: 0; transform: translateY(32px); transition: opacity 700ms var(--ease), transform 700ms var(--ease); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { transform: none; transition: opacity 300ms var(--ease); }
+  .tagline span { opacity: 1; transition: none; }
+}
+@media (max-width: 760px) {
+  .heading-1 { font-size: 36px; line-height: 40px; }
+  .heading-3 { font-size: 30px; line-height: 36px; }
+  .wrap { padding-inline: 16px; }
+  section, .tagline { padding-block: 64px; }
+  .hero { padding-block: 128px 48px; }
+  nav .links { display: none; }
+  .grid, .steps { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav aria-label="Main">
+  <a class="brand" href="#top" aria-current="page"><img src="icon.png" alt="" width="24" height="24">Multiverse</a>
+  <div class="links">
+    <a href="#try">Try it</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/WicioW/multiverse">GitHub</a>
+  </div>
+  <a class="btn btn-sm" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download</a>
+</nav>
+
+<main id="main">
+<header class="hero wrap" id="top">
+  <img class="icon" src="icon.png" width="96" height="96" alt="">
+  <h1 class="heading-1">Jump across all your Mac desktops in one swipe</h1>
+  <p class="lead body-3">Hold three fingers on the trackpad, and all your Spaces line up in a row. Slide to the one you want, lift, and you are there. A free menu bar app for macOS 14 or later.</p>
+  <div class="cta"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download for Mac</a></div>
+  <p class="proof caption-2 muted">Free. Source on GitHub. Your normal swipe stays as it is.</p>
+  <img class="shot" src="readme/hero.png" width="880" height="680" alt="A row of macOS desktops over a blurred desktop. The one under three fingers on the trackpad is large and labeled Music; its neighbors are smaller and darker">
+</header>
+
+<section class="tagline wrap center" aria-label="Why">
+  <p class="heading-3" id="tagline">With eight desktops, going from the first to the last is seven swipes. With Multiverse it is one.</p>
+</section>
+
+<section class="wrap reveal" id="try">
+  <div class="center">
+    <h2 class="heading-3">Press, hold, and drag</h2>
+    <p class="lead body-3">This box runs the app's own layout in your browser. Press and hold for a moment until the ring fills, then drag sideways and let go on the desktop you want.</p>
+  </div>
+  <canvas class="stage" id="stage" role="img" aria-label="A desktop that fans out into a row of eight desktops when you press and hold. Dragging moves the row; the desktop under the pointer grows, and letting go opens it full size"></canvas>
+  <p class="hint caption-2 muted center" id="hint">On the Mac you do the same with three fingers on the trackpad.</p>
+</section>
+
+<section class="wrap reveal">
+  <div class="center"><h2 class="heading-3">Made for the long trips</h2></div>
+  <div class="grid">
+    <div class="card"><h3 class="heading-6">Hold, then slide</h3><p>Rest three fingers for 0.3 seconds and the row appears. The desktop under your fingers grows and comes forward, like an icon in the Dock with magnification.</p></div>
+    <div class="card"><h3 class="heading-6">Names under every desktop</h3><p>Each desktop shows the apps with a big window on it, so you can tell Mail from Xcode at a glance.</p></div>
+    <div class="card"><h3 class="heading-6">Your normal swipe stays</h3><p>A swipe without the hold goes to macOS as always, one desktop at a time. Multiverse only adds the second gesture.</p></div>
+    <div class="card"><h3 class="heading-6">Pictures stay on your Mac</h3><p>The desktop pictures live in the app's memory to draw the row. Nothing is written to disk or sent anywhere.</p></div>
+  </div>
+</section>
+
+<section class="wrap reveal" id="install">
+  <div class="center">
+    <h2 class="heading-3">Running in three steps</h2>
+    <p class="lead body-3">Multiverse is not notarized by Apple, because that needs a paid developer membership and the app is free. So macOS asks you once.</p>
+  </div>
+  <div class="grid steps">
+    <div class="card"><div class="n">Step 1</div><h3 class="heading-6">Download and drag</h3><p>Open the disk image and drag Multiverse to Applications.</p></div>
+    <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Allow the first launch</h3><p>Open the app, then go to System Settings, Privacy &amp; Security, scroll to the bottom and click Open Anyway.</p></div>
+    <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Allow two permissions</h3><p>Accessibility and Screen Recording. Then choose Capture All Spaces once from the menu bar icon, so the row has a picture of every desktop.</p></div>
+  </div>
+  <div class="table">
+    <table>
+      <tr><th>Permission</th><th>Why Multiverse needs it</th></tr>
+      <tr><td>Accessibility</td><td>To keep macOS from switching by itself during the held swipe, and to tell the Dock which desktop you picked</td></tr>
+      <tr><td>Screen Recording</td><td>To take the pictures of your desktops that the row shows. Never audio, never saved, never sent</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="wrap reveal" id="faq">
+  <div class="center"><h2 class="heading-3">Questions</h2></div>
+  <div class="faq">
+    <details><summary class="title-2">How do I switch to a desktop far away on a Mac?</summary><p>macOS offers a swipe per desktop, Mission Control, or Control and a number key if you turn those shortcuts on. Multiverse adds a trackpad gesture for it: hold three fingers, slide along the row of desktops, and lift on the one you want.</p></details>
+    <details><summary class="title-2">Does it record my screen?</summary><p>It takes still pictures of your desktops, which is why it asks for Screen Recording. They stay in the app's memory to draw the row. Nothing is written to disk or sent anywhere.</p></details>
+    <details><summary class="title-2">Does it send anything over the network?</summary><p>Once a day it asks GitHub whether a newer release exists. Nothing else. An update installs only when you click Install Update in the menu, and only if it is signed with the same key as your copy.</p></details>
+    <details><summary class="title-2">Is it safe to open an app that is not notarized?</summary><p>You can check: the source is public on GitHub and builds with one command. It uses private macOS interfaces for the trackpad and the Dock, so a macOS update can break it, and it cannot go to the App Store. It needs no change to System Integrity Protection.</p></details>
+    <details><summary class="title-2">Does it work with Interspace?</summary><p>Interspace animates the normal one-desktop swipe, Multiverse adds the long jump. Multiverse tells other apps when it takes a swipe, and an Interspace build that listens stands aside. Until stock Interspace does, set its transition to macOS Default while you use Multiverse.</p></details>
+    <details><summary class="title-2">A desktop in the row shows only my wallpaper</summary><p>Multiverse has no picture of that desktop yet. Visit it once, or choose Capture All Spaces from the menu.</p></details>
+    <details><summary class="title-2">What does it cost?</summary><p>Nothing. The source is available under the PolyForm Noncommercial license: free to use, read and change for any noncommercial purpose. It is not open source in the OSI sense.</p></details>
+  </div>
+</section>
+
+<section class="wrap center reveal">
+  <h2 class="heading-3">Stop swiping seven times</h2>
+  <p class="lead body-3">Free, and your normal swipe keeps working as before.</p>
+  <div class="cta" style="margin-top:32px"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download for Mac</a></div>
+</section>
+</main>
+
+<footer class="wrap caption-2">
+  <div class="row">
+    <a href="https://github.com/WicioW/multiverse">Source on GitHub</a>
+    <a href="https://github.com/WicioW/multiverse/releases">All releases</a>
+    <a href="https://github.com/WicioW/multiverse/blob/main/LICENSE">License</a>
+    <a href="#faq">Privacy</a>
+    <a href="https://ko-fi.com/wiciow">Support on Ko-fi</a>
+  </div>
+  <p class="muted">Made by WicioW, built on <a href="https://github.com/cnrad/interspace">Interspace</a> by cnrad. macOS is a trademark of Apple.</p>
+</footer>
+
+<script>
+// Scroll reveals: once per section.
+const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach(el => seen.observe(el));
+
+// Tagline: one span per word, lit as it crosses a line 70% down the viewport.
+const tag = document.getElementById('tagline');
+tag.innerHTML = tag.textContent.trim().split(/\s+/).map(w => `<span>${w}</span>`).join(' ');
+const words = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); words.unobserve(e.target); } }), { rootMargin: '0px 0px -30% 0px' });
+tag.querySelectorAll('span').forEach(s => words.observe(s));
+
+// Demo. The layout is a copy of TransitionMath.dockLayout with the values of Config.swift.
+const C = { small: 0.15, focus: 0.48, radius: 1.5, rowGap: 0.012, gap: 28 / 1600, hold: 300, spread: 160, dim: 0.35, backDim: 0.3, perWidth: 3.5 };
+const smooth = x => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };
+const magnify = o => 1 - smooth(Math.abs(o) / C.radius);
+const rowScale = o => C.small + (C.focus - C.small) * magnify(o);
+function rowPos(o) {
+  const n = Math.max(1, Math.floor(Math.abs(o) * 24)), step = o / n;
+  let x = 0;
+  for (let i = 0; i < n; i++) x += (rowScale((i + 0.5) * step) + C.rowGap) * step;
+  return x;
+}
+function layout(o, spread) {
+  const e = smooth(spread);
+  return { scale: 1 + (rowScale(o) - 1) * e, x: o * (1 + C.gap) + (rowPos(o) - o * (1 + C.gap)) * e };
+}
+
+const desktops = [
+  ['#2B5FD9', '#7A4FD6', 'Safari', [[0.06, 0.1, 0.88, 0.74, '#F4F5F7']]],
+  ['#1F8A70', '#9BD17A', 'Mail · Calendar', [[0.04, 0.1, 0.5, 0.72, '#F7F7F2'], [0.5, 0.16, 0.46, 0.66, '#FFFFFF']]],
+  ['#232946', '#5B6EAE', 'Xcode', [[0.03, 0.08, 0.94, 0.78, '#1E1F24']]],
+  ['#F29E4C', '#E8505B', 'Notes', [[0.2, 0.12, 0.6, 0.7, '#FFF8E1']]],
+  ['#D7385E', '#6A0572', 'Music', [[0.08, 0.1, 0.84, 0.74, '#2A2A2E']]],
+  ['#00A8CC', '#0C7B93', 'Messages · Slack', [[0.04, 0.12, 0.42, 0.7, '#FFFFFF'], [0.48, 0.08, 0.48, 0.76, '#3F0E40']]],
+  ['#8E7DBE', '#F2C1D1', 'Figma', [[0.04, 0.08, 0.92, 0.78, '#EDEDF0']]],
+  ['#0B0C10', '#45A29E', 'Terminal', [[0.14, 0.16, 0.72, 0.62, '#101214']]],
+];
+const DW = 1600, DH = 1000;
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+// Each desktop once, at full size, on its own canvas.
+const pictures = desktops.map(([top, bottom, , wins]) => {
+  const c = document.createElement('canvas'); c.width = DW; c.height = DH;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, DW, DH); grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+  g.fillStyle = grad; g.fillRect(0, 0, DW, DH);
+  g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 0, DW, 32);
+  for (const [x, y, w, h, color] of wins) {
+    const r = [x * DW, y * DH, w * DW, h * DH];
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 36; g.shadowOffsetY = 12;
+    roundRect(g, ...r, 20); g.fillStyle = color; g.fill(); g.restore();
+    ['#FF5F57', '#FEBC2E', '#28C840'].forEach((d, i) => { g.fillStyle = d; g.beginPath(); g.arc(r[0] + 33 + i * 28, r[1] + 27, 9, 0, 7); g.fill(); });
+    const dark = parseInt(color.slice(1, 3), 16) < 128;
+    g.fillStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)';
+    for (let ly = r[1] + 80, i = 0; ly < r[1] + r[3] - 32; ly += 40, i++) {
+      roundRect(g, r[0] + 40, ly, (r[2] - 80) * [0.9, 0.7, 0.82, 0.55, 0.76][i % 5], 14, 7); g.fill();
+    }
+  }
+  roundRect(g, DW / 2 - 300, DH - 96, 600, 80, 28); g.fillStyle = 'rgba(255,255,255,0.3)'; g.fill();
+  ['#3B82F6', '#22C55E', '#F59E0B', '#EF4444', '#A855F7', '#14B8A6', '#64748B'].forEach((col, i) => {
+    roundRect(g, DW / 2 - 272 + i * 80, DH - 84, 56, 56, 14); g.fillStyle = col; g.fill();
+  });
+  return c;
+});
+function blurred(pic) {
+  const c = document.createElement('canvas'); c.width = DW / 8; c.height = DH / 8;
+  const g = c.getContext('2d'); g.filter = 'blur(6px)'; g.drawImage(pic, -12, -8, DW / 8 + 24, DH / 8 + 16);
+  return c;
+}
+
+const stage = document.getElementById('stage'), g = stage.getContext('2d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let current = 1, focus = 1, spread = 0, target = 0, pressAt = 0, pressX = 0, focusAtPress = 1, mode = 'idle', backdrop = blurred(pictures[1]), last = 0;
+
+function frame(now) {
+  const dt = last ? now - last : 16; last = now;
+  if (mode === 'pressing' && now - pressAt >= C.hold) { mode = 'row'; target = 1; }
+  const step = reduce ? 1 : dt / C.spread;
+  spread = target > spread ? Math.min(spread + step, 1) : Math.max(spread - step, 0);
+  if (mode === 'landing') {
+    // The row closes on the nearest desktop, like the app's spring.
+    focus += (Math.round(focus) - focus) * Math.min(1, dt / 60);
+    if (spread === 0 && Math.abs(focus - Math.round(focus)) < 0.002) {
+      focus = current = Math.round(focus); mode = 'idle'; backdrop = blurred(pictures[current]);
+    }
+  }
+  draw(now);
+  if (mode !== 'idle' || spread > 0) requestAnimationFrame(frame); else last = 0;
+}
+
+function draw(now) {
+  const k = devicePixelRatio || 1, w = stage.clientWidth, h = stage.clientHeight;
+  if (stage.width !== Math.round(w * k)) { stage.width = Math.round(w * k); stage.height = Math.round(h * k); }
+  g.setTransform(k, 0, 0, k, 0, 0);
+  // The screen keeps the shape of the desktops, centered in the box.
+  const sw = Math.min(w, h * DW / DH), sh = sw * DH / DW, sx = (w - sw) / 2, sy = (h - sh) / 2;
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  if (spread === 0 && Math.abs(focus - Math.round(focus)) < 0.002) {
+    g.drawImage(pictures[Math.round(focus)], sx, sy, sw, sh);
+  } else {
+    g.drawImage(backdrop, sx, sy, sw, sh);
+    g.fillStyle = `rgba(0,0,0,${C.backDim})`; g.fillRect(sx, sy, sw, sh);
+    const order = desktops.map((_, i) => i).sort((a, b) => Math.abs(b - focus) - Math.abs(a - focus));
+    g.save(); g.beginPath(); g.rect(sx, sy, sw, sh); g.clip();
+    for (const i of order) {
+      const o = i - focus, p = layout(o, spread), m = magnify(o) * spread;
+      const cw = sw * p.scale, ch = sh * p.scale, cx = sx + sw / 2 + p.x * sw, cy = sy + sh / 2;
+      if (cx + cw / 2 < sx || cx - cw / 2 > sx + sw) continue;
+      g.save(); g.shadowColor = `rgba(0,0,0,${0.5 * m})`; g.shadowBlur = 30; g.shadowOffsetY = 8;
+      roundRect(g, cx - cw / 2, cy - ch / 2, cw, ch, 10 * Math.max(p.scale, 0.5)); g.fillStyle = '#000'; g.fill(); g.restore();
+      g.save(); roundRect(g, cx - cw / 2, cy - ch / 2, cw, ch, 10 * Math.max(p.scale, 0.5)); g.clip();
+      g.drawImage(pictures[i], cx - cw / 2, cy - ch / 2, cw, ch);
+      g.fillStyle = `rgba(0,0,0,${C.dim * Math.min(Math.abs(o), 1) * spread})`; g.fillRect(cx - cw / 2, cy - ch / 2, cw, ch);
+      g.restore();
+      if (spread > 0.1) {
+        g.font = `500 ${Math.round(12 + 3 * m)}px Geist, system-ui, sans-serif`; g.textAlign = 'center';
+        g.fillStyle = `rgba(255,255,255,${spread * spread})`; g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 4;
+        g.fillText(desktops[i][2], cx, cy + ch / 2 + 18); g.shadowBlur = 0;
+      }
+    }
+    g.restore();
+  }
+  if (mode === 'pressing') {
+    // The hold, as a ring that fills around the pointer.
+    const t = Math.min((now - pressAt) / C.hold, 1);
+    g.strokeStyle = '#5AC8FA'; g.lineWidth = 3; g.lineCap = 'round';
+    g.beginPath(); g.arc(pressPoint.x, pressPoint.y, 22, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * t); g.stroke();
+  }
+}
+
+let pressPoint = { x: 0, y: 0 };
+stage.addEventListener('pointerdown', e => {
+  if (mode === 'landing') return;
+  const r = stage.getBoundingClientRect();
+  pressPoint = { x: e.clientX - r.left, y: e.clientY - r.top };
+  stage.setPointerCapture(e.pointerId);
+  mode = 'pressing'; pressAt = performance.now(); pressX = e.clientX; focusAtPress = focus;
+  requestAnimationFrame(frame);
+});
+stage.addEventListener('pointermove', e => {
+  if (mode === 'pressing' && Math.abs(e.clientX - pressX) > 6) { mode = 'idle'; draw(performance.now()); return; }  // moved before the hold: not ours, as in the app
+  if (mode !== 'row') return;
+  // Content follows the pointer: drag left to go right.
+  const travel = (pressX - e.clientX) / stage.clientWidth * C.perWidth;
+  focus = Math.min(Math.max(focusAtPress + travel, -0.12), desktops.length - 0.88);
+});
+const release = () => {
+  if (mode === 'pressing') { mode = 'idle'; draw(performance.now()); return; }
+  if (mode !== 'row') return;
+  focus = Math.min(Math.max(focus, 0), desktops.length - 1);
+  mode = 'landing'; target = 0;
+};
+stage.addEventListener('pointerup', release);
+stage.addEventListener('pointercancel', release);
+addEventListener('resize', () => draw(performance.now()));
+document.fonts.ready.then(() => draw(performance.now()));
+draw(performance.now());
+</script>
+</body>
+</html>
