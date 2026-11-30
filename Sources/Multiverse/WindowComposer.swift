@@ -1,0 +1,121 @@
+import AppKit
+import os
+
+private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "compose")
+
+/// Makes a fresh picture of each Space that is not on screen, from its windows.
+///
+/// macOS composes only the Space on screen, so there is no picture of the others to capture. But the apps
+/// keep drawing into their windows on those Spaces, and the window server keeps each window's picture.
+/// So a Space is drawn here: its wallpaper, then its windows from back to front, each from a fresh capture,
+/// then the menu bar and the Dock from the picture of the current Space.
+///
+/// Windows that cannot be captured are left out, and so are windows whose app asked not to be captured
+/// (sharing type none). The pictures stay in memory, like the rest of the app's pictures.
+enum WindowComposer {
+    private typealias WindowListImageFn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private static let windowListImage: WindowListImageFn? = {
+        guard let pointer = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(pointer, to: WindowListImageFn.self)
+    }()
+
+    private struct Item {
+        let number: UInt32
+        let frame: CGRect // global, top-left origin, in points
+    }
+
+    /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
+    /// of the Space on screen) gives the menu bar and the Dock when `includesDock`. `completion` runs on the main thread.
+    static func compose(
+        spaceIDs: Set<UInt64>, screen: NSScreen, wallpaper: CGImage?, current: CGImage?, includesDock: Bool,
+        completion: @escaping ([UInt64: Snapshot]) -> Void
+    ) {
+        let display = CGDisplayBounds(screen.displayID)
+        let size = screen.frame.size
+        // The strips of the menu bar and the Dock, in points from the bottom of the screen.
+        let menuBarHeight = screen.frame.maxY - screen.visibleFrame.maxY
+        let dockStrip = CGRect(x: 0, y: 0, width: size.width, height: screen.visibleFrame.minY - screen.frame.minY)
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let started = CFAbsoluteTimeGetCurrent()
+            guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+            else { return }
+
+            // Front to back, as the window server lists them.
+            var bySpace: [UInt64: [Item]] = [:]
+            for window in windows {
+                guard (window[kCGWindowLayer as String] as? Int) == 0,
+                      (window[kCGWindowAlpha as String] as? Double ?? 0) > 0,
+                      (window[kCGWindowSharingState as String] as? Int ?? 1) != 0,
+                      (window[kCGWindowOwnerPID as String] as? Int32) != ownPID,
+                      let number = window[kCGWindowNumber as String] as? UInt32,
+                      let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
+                      let frame = CGRect(dictionaryRepresentation: boundsDict),
+                      frame.width >= 40, frame.height >= 40, frame.intersects(display)
+                else { continue }
+                for space in Spaces.spaces(ofWindow: Int(number)) where spaceIDs.contains(space) {
+                    bySpace[space, default: []].append(Item(number: number, frame: frame))
+                }
+            }
+
+            var result: [UInt64: Snapshot] = [:]
+            var captured = 0
+            var missed = 0
+            for space in spaceIDs {
+                guard let context = CGContext(
+                    data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                ) else { continue }
+                let bounds = CGRect(origin: .zero, size: size)
+                if let wallpaper {
+                    context.draw(wallpaper, in: bounds)
+                } else {
+                    context.setFillColor(CGColor(gray: 0.11, alpha: 1))
+                    context.fill(bounds)
+                }
+                // Back to front.
+                for item in (bySpace[space] ?? []).reversed() {
+                    let ignoreFraming: UInt32 = 1 << 0
+                    let nominalResolution: UInt32 = 1 << 4
+                    let includingWindow: UInt32 = 1 << 3
+                    guard let image = windowListImage?(.null, includingWindow, item.number, ignoreFraming | nominalResolution)?
+                        .takeRetainedValue(), image.width > 1
+                    else {
+                        missed += 1
+                        continue
+                    }
+                    captured += 1
+                    // Global top-left points to this context's bottom-left points.
+                    let x = item.frame.minX - display.minX
+                    let y = size.height - (item.frame.minY - display.minY) - item.frame.height
+                    context.saveGState()
+                    context.setShadow(offset: CGSize(width: 0, height: -10), blur: 30, color: CGColor(gray: 0, alpha: 0.35))
+                    context.draw(image, in: CGRect(x: x, y: y, width: item.frame.width, height: item.frame.height))
+                    context.restoreGState()
+                }
+                if includesDock, let current {
+                    // The menu bar and the Dock are the same on every Space: take them from the one on screen.
+                    let scale = CGFloat(current.width) / size.width
+                    let top = CGRect(x: 0, y: 0, width: CGFloat(current.width), height: menuBarHeight * scale)
+                    let bottom = CGRect(x: 0, y: CGFloat(current.height) - dockStrip.height * scale,
+                                        width: CGFloat(current.width), height: dockStrip.height * scale)
+                    if menuBarHeight > 0, let strip = current.cropping(to: top) {
+                        context.draw(strip, in: CGRect(x: 0, y: size.height - menuBarHeight, width: size.width, height: menuBarHeight))
+                    }
+                    if dockStrip.height > 0, let strip = current.cropping(to: bottom) {
+                        context.draw(strip, in: dockStrip)
+                    }
+                }
+                if let image = context.makeImage() {
+                    result[space] = Snapshot(image: image, includesDock: includesDock)
+                }
+            }
+            let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
+            DispatchQueue.main.async {
+                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed) not captured) in \(ms) ms")
+                completion(result)
+            }
+        }
+    }
+}

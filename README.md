@@ -61,9 +61,6 @@ build is untested.
    ```
 3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)), then choose
    **Relaunch Multiverse** from its menu bar icon.
-4. Choose **Capture All Spaces** from the menu once. Multiverse visits each Space for a moment behind
-   a frozen picture of your screen, so the row has a picture of every desktop. After that it keeps
-   them fresh by itself: each Space is captured again when you arrive on it.
 
 The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
 release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
@@ -99,8 +96,10 @@ Multiverse is built from the code of Interspace and keeps its parts:
    fingers lift.
 2. **The system swipe**: an event tap takes the Dock's own swipe events during a Multiverse gesture,
    and only then.
-3. **Pictures**: macOS draws only the Space you are on, so each Space is captured with
-   ScreenCaptureKit while you are on it, and the far ones are kept compressed in memory.
+3. **Pictures**: macOS composes only the Space you are on, but apps keep drawing their windows on
+   the others. When three fingers touch, Multiverse captures the Space you are on, and builds each
+   other Space from its wallpaper and a fresh capture of every window on it, back to front. So the
+   row shows the desktops as they are now, without visiting them.
 4. **The row**: a borderless window above everything draws the pictures with Core Animation.
    The size of each thumbnail follows its distance from your fingers, the way the Dock magnifies
    its icons.
@@ -124,8 +123,9 @@ App Store.
 Notarization needs a paid Apple Developer Program membership, and Multiverse is free. Allow it once
 with **Open Anyway**.
 
-### A thumbnail shows only my wallpaper
-Multiverse has no picture of that Space yet: visit it once, or choose **Capture All Spaces**.
+### A window is missing from a thumbnail
+Some windows cannot be captured while their Space is not on screen, and an app can ask not to be
+captured at all. Multiverse leaves those out, so the thumbnail shows the wallpaper in their place.
 
 ### The gesture stopped working
 Choose **Quit** from the menu and open Multiverse again. The app writes a short diagnostic line to
@@ -138,7 +138,8 @@ Please attach that to an [issue](../../issues).
 ### Known limits
 - One display at a time: the row shows the Spaces of the display under the pointer.
 - A hold while Mission Control is open is not handled.
-- The thumbnails are pictures from your last visit, not live video.
+- The thumbnails are taken when your fingers touch, not live video. Each Space shows the wallpaper
+  of the Space you are on, and the menu bar and Dock of that Space.
 - Long jumps finish one Space at a time below the row, so a jump of five Spaces can take a moment
   longer to land.
 

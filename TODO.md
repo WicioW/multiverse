@@ -1,6 +1,13 @@
 # To fix
 
-## 1. After a restart every thumbnail is only the wallpaper
+## 0. A setting for how fast the row moves
+
+Requested 2026-12-01: the user wants to set how far the row moves for the same finger travel.
+Today it is fixed: `Config.dockTravelPerTrackpadWidth` (3.5 Spaces per trackpad width) times
+`AppSettings.sensitivity`, which has no control in Multiverse (there is no settings window).
+Add a control, for example a few steps in the menu bar menu.
+
+## 1. After a restart every thumbnail is only the wallpaper (fixed 2026-12-01: `WindowComposer`)
 
 Reported 2026-11-30: after Multiverse starts again, a held three-finger swipe shows a row of empty
 desktops (the wallpaper) instead of the open apps.
@@ -13,7 +20,7 @@ desktops (the wallpaper) instead of the open apps.
   or keep the pictures on disk between launches. The README now promises "never saved", so that
   needs a README change and an encrypted or app-only location.
 
-## 2. "Capture All Spaces" is slow, flickers, and ends on another Space
+## 2. "Capture All Spaces" is slow, flickers, and ends on another Space (removed from the menu 2026-12-01)
 
 Reported 2026-11-30: the screen flickers for several seconds and at the end macOS shows a
 different Space than the one the user started on.

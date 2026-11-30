@@ -597,10 +597,37 @@ final class TransitionController {
             if let snapshot {
                 self.overlayIsBelowDock = !snapshot.includesDock
                 self.store(snapshot, for: spaceID)
+                self.composeOtherSpaces(layout, current: snapshot)
             }
             self.captureFinished = true
             self.captureFailed = snapshot == nil
             self.captureDidFinish()
+        }
+    }
+
+    private var lastCompose: CFTimeInterval = 0
+
+    /// Fresh pictures of the other Spaces, from their windows (see `WindowComposer`). It starts when three
+    /// fingers touch, so the pictures are there by the end of the hold. The row takes them as they arrive.
+    private func composeOtherSpaces(_ layout: SpaceLayout, current: Snapshot) {
+        let now = CACurrentMediaTime()
+        guard now - lastCompose > 1 else { return }
+        lastCompose = now
+        let others = Set(layout.spaceIDs.enumerated().filter { $0.offset != layout.currentIndex }.map(\.element))
+        WindowComposer.compose(
+            spaceIDs: others, screen: layout.screen, wallpaper: wallpapers[layout.displayID]?.image,
+            current: current.image, includesDock: current.includesDock
+        ) { [weak self] pictures in
+            guard let self else { return }
+            for (space, picture) in pictures {
+                self.store(picture, for: space)
+            }
+            // The row may already be on screen with older pictures.
+            guard self.overlay.isVisible, self.layout?.spaceIDs == layout.spaceIDs else { return }
+            CATransaction.begin()
+            self.assignCards()
+            self.overlay.render(progress: self.progress)
+            CATransaction.commit()
         }
     }
 

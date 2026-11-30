@@ -186,10 +186,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(update)
         menu.addItem(.separator())
 
-        let capture = actionItem("Capture All Spaces", #selector(captureSpaces))
-        capture.isEnabled = controller.isEnabled
-        menu.addItem(capture)
-
         let login = actionItem("Open at Login", #selector(toggleOpensAtLogin))
         login.state = opensAtLogin ? .on : .off
         menu.addItem(login)
@@ -263,13 +259,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSupport() {
         NSWorkspace.shared.open(Self.supportURL)
-    }
-
-    @objc private func captureSpaces() {
-        // After the menu has closed, so it is not in the frozen image.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            self?.controller.captureAllSpaces(again: true)
-        }
     }
 
     @objc private func openAccessibilitySettings() {
