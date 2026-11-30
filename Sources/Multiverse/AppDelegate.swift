@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let loginItemSetUpKey = "loginItemSetUp"
     /// Posted with `["active": Bool]` while a row gesture (or a visit of all spaces) runs. Interspace,
     /// with its patch, stands aside for that time: it does not take the swipe and lets our switches through.
-    static let activeNotification = Notification.Name("io.github.wiciow.multiverse.active")
+    static let activeNotification = Notification.Name("com.cnrad.interspace.standAside")
 
     private var statusItem: NSStatusItem?
     private let controller = TransitionController()

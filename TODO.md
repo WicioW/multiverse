@@ -32,4 +32,4 @@ different Space than the one the user started on.
 - The visit ends with "visit end: on index 1", but the user saw another Space afterwards: check
   `finishTour` and whether the cover's sample check (`tourOriginSample`) gives up before the Dock is back.
 - Check whether Interspace was running and reacted to the synthetic swipes during the visit
-  (Multiverse posts `io.github.wiciow.multiverse.active` while it visits).
+  (Multiverse posts `com.cnrad.interspace.standAside` while it visits).
