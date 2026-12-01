@@ -25,7 +25,7 @@
 macOS moves one Space per three-finger swipe. With eight desktops, getting from the first to the
 last is seven swipes and seven animations. Multiverse adds a second gesture for the long trips:
 
-1. **Hold** three fingers still on the trackpad for 0.3 s.
+1. **Hold** three fingers still on the trackpad for 0.3 s (you can change it).
 2. Your Spaces fan out into a **row of live-looking thumbnails**, over a blurred, dimmed copy of the
    desktop you are on.
 3. **Slide** your fingers sideways. The thumbnail under your fingers grows and comes forward, like
@@ -62,7 +62,9 @@ build is untested.
 3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)), then choose
    **Relaunch Multiverse** from its menu bar icon.
 
-The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
+Two sliders in the menu set the gesture: **Hold before the row appears** (0.15–1 s, 0.3 s by default)
+and **Row speed** (how many Spaces one swipe across the trackpad passes, about 1 to 7). The menu also
+has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
 release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
 checks that it is signed with the same key as this copy, replaces the app and restarts it. Nothing
 installs without that click, and an update keeps your permissions.
@@ -92,7 +94,7 @@ moves both apps at once: quit Interspace, or set its transition to **macOS Defau
 Multiverse is built from the code of Interspace and keeps its parts:
 
 1. **Fingers**: the private `MultitouchSupport` framework reports raw finger positions. A drag
-   counts only when three fingers rested first for 0.3 s; any other drag is ignored until the
+   counts only when three fingers rested first (0.3 s by default); any other drag is ignored until the
    fingers lift.
 2. **The system swipe**: an event tap takes the Dock's own swipe events during a Multiverse gesture,
    and only then.

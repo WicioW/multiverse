@@ -59,9 +59,11 @@ final class AppSettings: ObservableObject {
 
     /// 1 is the normal speed of a transition. 2 is twice as fast.
     static let speedRange: ClosedRange<Double> = 0.5...2
-    /// 1 is the normal travel: a full trackpad width is 90% of the way to the next space.
-    /// At 4, the same finger travel goes more than three spaces.
-    static let sensitivityRange: ClosedRange<Double> = 0.5...4
+    /// How far the row moves for the same finger travel. 1 is `Config.dockTravelPerTrackpadWidth`
+    /// (3.5 Spaces per trackpad width); 0.3 is about one Space, 2 is seven.
+    static let sensitivityRange: ClosedRange<Double> = 0.3...2
+    /// Seconds three fingers must rest before the row appears.
+    static let holdDelayRange: ClosedRange<Double> = 0.15...1
 
     private static let transitionKey = "transition"
     private static let speedKey = "speed"
@@ -70,11 +72,17 @@ final class AppSettings: ObservableObject {
     private static let roundedCornersKey = "roundedCorners"
     private static let showsMenuBarIconKey = "showsMenuBarIcon"
     private static let holdForRowKey = "holdForRow"
+    private static let holdDelayKey = "holdDelay"
     private let defaults = UserDefaults.standard
 
     /// True: three fingers held still for `Config.holdDelay` before the swipe show every space in a row.
     @Published var holdForRow: Bool {
         didSet { defaults.set(holdForRow, forKey: Self.holdForRowKey) }
+    }
+
+    /// Seconds three fingers must rest before the row appears.
+    @Published var holdDelay: Double {
+        didSet { defaults.set(holdDelay, forKey: Self.holdDelayKey) }
     }
 
     @Published var transition: TransitionStyle {
@@ -133,6 +141,10 @@ final class AppSettings: ObservableObject {
 
         let stored = defaults.double(forKey: Self.speedKey)
         speed = stored > 0 ? min(max(stored, Self.speedRange.lowerBound), Self.speedRange.upperBound) : 1
+
+        let storedHold = defaults.double(forKey: Self.holdDelayKey)
+        holdDelay = storedHold > 0
+            ? min(max(storedHold, Self.holdDelayRange.lowerBound), Self.holdDelayRange.upperBound) : Config.holdDelay
 
         let storedSensitivity = defaults.double(forKey: Self.sensitivityKey)
         sensitivity = storedSensitivity > 0

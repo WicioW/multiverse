@@ -186,6 +186,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(update)
         menu.addItem(.separator())
 
+        let settings = AppSettings.shared
+        menu.addItem(SliderMenuView(
+            title: "Hold before the row appears", value: settings.holdDelay, range: AppSettings.holdDelayRange,
+            format: { String(format: "%.2f s", $0) }, onChange: { settings.holdDelay = $0 }
+        ).menuItem())
+        menu.addItem(SliderMenuView(
+            title: "Row speed", value: settings.sensitivity, range: AppSettings.sensitivityRange,
+            // Spaces passed for one full trackpad width of finger travel.
+            format: { String(format: "%.1f Spaces per swipe", $0 * Config.dockTravelPerTrackpadWidth) },
+            onChange: { settings.sensitivity = $0 }
+        ).menuItem())
+        menu.addItem(.separator())
+
         let login = actionItem("Open at Login", #selector(toggleOpensAtLogin))
         login.state = opensAtLogin ? .on : .off
         menu.addItem(login)

@@ -1,19 +1,44 @@
 # To fix
 
-## 0. A setting for how fast the row moves
+## 0. A setting for how fast the row moves (done 2026-12-01: slider "Row speed" in the menu)
 
 Requested 2026-12-01: the user wants to set how far the row moves for the same finger travel.
 Today it is fixed: `Config.dockTravelPerTrackpadWidth` (3.5 Spaces per trackpad width) times
 `AppSettings.sensitivity`, which has no control in Multiverse (there is no settings window).
 Add a control, for example a few steps in the menu bar menu.
 
-## 0b. A setting for how long to hold before the row appears
+## 0b. A setting for how long to hold before the row appears (done 2026-12-01: slider in the menu)
 
 Requested 2026-12-01: the user wants to choose how long three fingers must rest before the row
 appears. Today it is fixed: `Config.holdDelay` (0.3 s), read in `TransitionController.handle` as
 `recognizer.holdDelay`. Make it a stored setting next to the sensitivity, for example 0.2 / 0.3 /
 0.5 s. Shorter makes the row easier to reach; longer makes it less likely to start by accident.
 The README, the site (`docs/index.html`, the demo's `C.hold`) and the rendered GIF say 0.3 s.
+
+## 0c. A second way to move the row: hold the fingers to the side, like a joystick
+
+Requested 2026-12-01: with the current drag, the trackpad can run out before the last Space, even at
+the highest "Row speed". Add a choice in the menu between two modes:
+
+- **Drag** (today): the row follows the fingers; moving them back moves the row back.
+- **Joystick** (new): the hold that brings up the row stays the same. After it, the distance of the
+  fingers from a center point sets the speed and direction of the row, not its position. Fingers held
+  to the right keep the row moving right, also when they stop moving; back at the center the row
+  stops; past the center to the left it moves left.
+
+To decide:
+- The center: where the fingers were when the hold ended, or the middle of the trackpad. The first
+  works wherever the fingers land; the second can leave little room on one side.
+- A dead zone around the center (for example 3% of the trackpad width), so a resting hand does not
+  drift the row.
+- The speed curve: grows with the distance, up to a maximum (for example 8 Spaces per second), maybe
+  slow near the center for precise stops. The "Row speed" slider could scale it.
+- At the first and last Space the row stops (with the rubber band the drag already has).
+- Lifting the fingers lands on the Space nearest the center of the row, as today.
+
+Code: `TransitionController.change(_:)` sets `progress` from the finger travel. The joystick needs the
+offset kept in `change` and the motion applied in `tick` (it runs every frame while dragging), with the
+same crossing and `retarget` logic that moves `baseIndex`.
 
 ## 1. After a restart every thumbnail is only the wallpaper (fixed 2026-12-01: `WindowComposer`)
 

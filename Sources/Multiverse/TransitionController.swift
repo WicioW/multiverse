@@ -153,7 +153,7 @@ final class TransitionController {
             return
         }
         // Multiverse takes only a swipe that starts with a hold. Any other swipe goes to macOS or Interspace.
-        recognizer.holdDelay = Config.holdDelay
+        recognizer.holdDelay = AppSettings.shared.holdDelay
         recognizer.requiresHold = true
         recognizer.handle(frame)
     }
