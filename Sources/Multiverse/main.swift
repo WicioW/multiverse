@@ -39,6 +39,13 @@ private func diagnose() {
     }
 }
 
+/// `Multiverse --ax-status` prints 1 or 0: whether this app has Accessibility now. A running process can keep
+/// an old answer to that question; a fresh one, like this, reads it as it is. AppDelegate asks it after a change.
+if CommandLine.arguments.contains("--ax-status") {
+    print(AXIsProcessTrusted() ? "1" : "0")
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--diagnose") {
     diagnose()
     exit(0)

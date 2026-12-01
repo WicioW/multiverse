@@ -20,7 +20,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var hasAccessibility = false
     private var hasScreenRecording = false
-    private var tapInstalled = false
+    /// The gesture tap could not be made at the start of the last gesture.
+    private var tapFailed = false
+    /// Our gesture runs, and with it the gesture tap.
+    private var gestureActive = false
     private var hasTrackpad = false
 
     private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "state")
@@ -44,9 +47,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.showMenuBarIcon = { [weak self] in
             self?.statusItem?.button?.alphaValue = 1
         }
-        controller.onBusyChanged = { busy in
-            // Swallow the real swipe only during our own gesture, so other swipes reach macOS or Interspace.
-            ds_tap_set_suppress(busy)
+        controller.onBusyChanged = { [weak self] busy in
+            // The gesture tap exists only during our own gesture (from the hold until the switch is done).
+            // A tap whose app loses Accessibility holds every event of the user until the app ends, so outside
+            // a gesture there is none to hold anything. It also swallows the real swipe only then, so other
+            // swipes reach macOS or Interspace.
+            self?.gestureActive = busy
+            if busy {
+                let made = ds_tap_install()
+                ds_tap_set_suppress(made)
+                if made != !(self?.tapFailed ?? false) { self?.tapFailed = !made; self?.log.notice("gesture tap made: \(made)") }
+            } else {
+                ds_tap_remove()
+            }
             DistributedNotificationCenter.default().postNotificationName(
                 Self.activeNotification, object: nil, userInfo: ["active": busy], deliverImmediately: true
             )
@@ -62,6 +75,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = AXIsProcessTrustedWithOptions(prompt)
         if !CGPreflightScreenCaptureAccess() {
             CGRequestScreenCaptureAccess()
+        }
+
+        // macOS posts this (undocumented) notice when the Accessibility list changes, for any app, and does not
+        // say which. A running process cannot trust its own reading of the permission after that:
+        // AXIsProcessTrusted() can keep the old answer for a long time. So a fresh copy of the app reads it
+        // (`--ax-status`). When the answer is not what this process believes, it starts again: a process that got
+        // the permission late cannot make the gesture tap, and one that lost it must not keep a tap.
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.accessibilityListChanged()
         }
 
         evaluate()
@@ -100,16 +124,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         hasScreenRecording = screenRecording
 
-        if hasAccessibility, !tapInstalled {
-            tapInstalled = ds_tap_install()
-        }
         if !hasTrackpad {
             hasTrackpad = MultitouchMonitor.shared.start()
         }
 
-        let active = hasAccessibility && hasScreenRecording && tapInstalled && hasTrackpad && Spaces.isAvailable
+        let active = hasAccessibility && hasScreenRecording && hasTrackpad && Spaces.isAvailable
         let status = "active=\(active) accessibility=\(hasAccessibility) screenRecording=\(hasScreenRecording) "
-            + "tap=\(tapInstalled) trackpad=\(hasTrackpad) spaces=\(Spaces.isAvailable)"
+            + "trackpad=\(hasTrackpad) spaces=\(Spaces.isAvailable)"
         if status != lastStatus {
             lastStatus = status
             log.notice("\(status, privacy: .public)")
@@ -120,9 +141,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updatePolling()
     }
 
-    /// `evaluate` runs every 2 s only while a permission, the trackpad or the tap is missing.
+    /// `evaluate` runs every 2 s only while something is missing: a permission not given yet, or no trackpad.
+    /// When everything works there is no timer: a change of Accessibility comes as a notice (see above).
     private func updatePolling() {
-        let needed = !(hasAccessibility && hasScreenRecording && tapInstalled && hasTrackpad)
+        let needed = !(hasAccessibility && hasScreenRecording && hasTrackpad)
         if needed, permissionTimer == nil {
             let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.evaluate() }
             timer.tolerance = 0.5
@@ -205,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         var problems: [NSMenuItem] = []
         if !hasAccessibility {
-            problems.append(actionItem("Allow Accessibility Access…", #selector(openAccessibilitySettings)))
+            problems.append(actionItem("Allow Device Control and Data Access…", #selector(openAccessibilitySettings)))
         }
         if !hasScreenRecording {
             problems.append(actionItem("Allow Screen Recording…", #selector(openScreenRecordingSettings)))
@@ -216,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !Spaces.isAvailable {
             problems.append(infoItem("Space list is not available on this macOS version"))
         }
-        if hasAccessibility, !tapInstalled {
+        if hasAccessibility, tapFailed {
             problems.append(infoItem("Could not start the gesture filter"))
         }
         if !problems.isEmpty {
@@ -285,6 +307,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func open(_ string: String) {
         guard let url = URL(string: string) else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    private func accessibilityListChanged() {
+        let believed = hasAccessibility
+        let busy = gestureActive
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let checker = Process()
+            checker.executableURL = Bundle.main.executableURL
+            checker.arguments = ["--ax-status"]
+            let pipe = Pipe()
+            checker.standardOutput = pipe
+            let fresh: Bool?
+            do {
+                try checker.run()
+                checker.waitUntilExit()
+                let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                fresh = text.hasPrefix("1") ? true : text.hasPrefix("0") ? false : nil
+            } catch {
+                fresh = nil
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Unknown answer, or during a gesture (the tap exists): start again to be safe.
+                if fresh == nil || fresh != believed || busy {
+                    self.log.notice("Accessibility changed (now \(String(describing: fresh), privacy: .public), was \(believed)): relaunching")
+                    self.relaunchNow()
+                } else {
+                    self.log.notice("Accessibility list changed, not for this app")
+                }
+            }
+        }
+    }
+
+    /// Ends this process at once and opens the app again a moment later. Every event of the user waits while
+    /// this process holds a dead tap, so it does not wait for an orderly quit. Interspace gets its swipe back.
+    private func relaunchNow() {
+        controller.onBusyChanged?(false)
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/bin/sh")
+        opener.arguments = ["-c", "sleep 0.5; /usr/bin/open -n \"$0\" --args --replace", Bundle.main.bundlePath]
+        try? opener.run()
+        exit(0)
     }
 
     /// Screen Recording access applies only after a new launch.

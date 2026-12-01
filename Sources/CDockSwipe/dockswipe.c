@@ -89,6 +89,9 @@ static const CFTimeInterval kSyntheticWindow = 1.0;
 // of other apps. The main thread posts the swipes and sets `gSuppress`; the tap thread reads them.
 // Everything the two threads share is atomic.
 static CFMachPortRef gTap = NULL;
+/// When macOS last turned the tap off for being too slow, and whether the tap gave up for good.
+static _Atomic double gLastTimeout = 0;
+static atomic_bool gTapGaveUp = false;
 static atomic_bool gSuppress = false;
 static atomic_bool gTracking = false;
 static atomic_uint gSyntheticToPass = 0;
@@ -382,7 +385,18 @@ static CGEventRef tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventR
     (void)refcon;
 
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-        if (gTap) CGEventTapEnable(gTap, true);
+        // Without Accessibility the tap cannot pass events on, and every event of the user (keys too) waits
+        // for it. Turning it on again then freezes the Mac. AXIsProcessTrusted is no guide here: it can still
+        // say yes for a few seconds after the permission is gone. So a second timeout within 5 s means the
+        // tap stays off, and the app takes it away (ds_tap_gave_up).
+        double now = CFAbsoluteTimeGetCurrent();
+        bool again = type == kCGEventTapDisabledByTimeout && now - atomic_load(&gLastTimeout) < 5;
+        if (type == kCGEventTapDisabledByTimeout) atomic_store(&gLastTimeout, now);
+        if (again) {
+            atomic_store(&gTapGaveUp, true);
+        } else if (gTap && AXIsProcessTrusted()) {
+            CGEventTapEnable(gTap, true);
+        }
         // Anything posted while the tap was disabled never reaches us.
         atomic_store(&gSyntheticToPass, 0);
         return event;
@@ -472,6 +486,25 @@ static void *gesture_tap_thread(void *context) {
     CGEventTapEnable(gTap, true);
     CFRunLoopRun();
     return NULL;
+}
+
+bool ds_tap_gave_up(void) {
+    return atomic_load(&gTapGaveUp);
+}
+
+void ds_tap_remove(void) {
+    CFMachPortRef tap = gTap;
+    if (!tap) return;
+    gTap = NULL;
+    atomic_store(&gTapGaveUp, false);
+    atomic_store(&gSuppress, false);
+    atomic_store(&gTracking, false);
+    CGEventTapEnable(tap, false);
+    // Invalidating the port also removes its source from the tap thread's run loop. With nothing left
+    // to run, CFRunLoopRun returns and the thread ends by itself. (Stopping that run loop from here
+    // crashed: it is not ours to touch from another thread.)
+    CFMachPortInvalidate(tap);
+    CFRelease(tap);
 }
 
 bool ds_tap_install(void) {
