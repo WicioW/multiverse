@@ -175,6 +175,30 @@ final class Overlay {
         for label in labels {
             root.addSublayer(label)
         }
+        indicator.bounds = CGRect(origin: .zero, size: JoystickIndicator.size)
+        indicator.zPosition = 150
+        indicator.isHidden = true
+        root.addSublayer(indicator)
+    }
+
+    /// Joystick mode: where the fingers are against the center, under the row.
+    private let indicator = JoystickIndicatorLayer()
+
+    /// Shows the joystick indicator with `state`, or hides it with nil. Its opacity follows the row.
+    func setIndicator(_ style: JoystickIndicatorStyle, _ state: JoystickState?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let state {
+            indicator.indicatorStyle = style
+            indicator.state = state
+            indicator.isHidden = false
+            indicator.opacity = Float(spread * spread)
+            // Under the screen in the middle and its name.
+            indicator.position = CGPoint(x: size.width / 2, y: size.height / 2 - Config.dockFocusScale * size.height / 2 - 62)
+        } else {
+            indicator.isHidden = true
+        }
+        CATransaction.commit()
     }
 
     /// Shows `image`, blurred and darker, behind the screens. Made from a small copy, once per image.
@@ -341,6 +365,7 @@ final class Overlay {
         for label in labels {
             label.contentsScale = screen.backingScaleFactor
         }
+        indicator.contentsScale = screen.backingScaleFactor
         for card in cards {
             card.layout(size: size, cornerRadius: radius)
         }
@@ -363,6 +388,7 @@ final class Overlay {
         // Release the screen-size images.
         setCards { _ in .none }
         setBackdrop(nil)
+        setIndicator(.track, nil)
     }
 
     /// The radius of the physical display corners, in points. macOS reports it through a private property.

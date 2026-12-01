@@ -188,6 +188,8 @@ final class TransitionController {
             overlay.alpha = 1
             pendingRelease = nil
             dragOrigin = progress
+            stickOffset = 0
+            stickTravel = 0
             velocity = 0
             phase = .dragging
             refreshLabels()
@@ -210,6 +212,8 @@ final class TransitionController {
         progress = 0
         velocity = 0
         dragOrigin = 0
+        stickOffset = 0
+        stickTravel = 0
         didSwitch = false
         pendingRelease = nil
         phase = .dragging
@@ -250,7 +254,36 @@ final class TransitionController {
         guard phase == .dragging, pendingRelease == nil else { return }
         let now = CACurrentMediaTime()
         lastFrameTime = now
-        var raw = dragOrigin + progress(forFingerTravel: dx)
+        if AppSettings.shared.joystick {
+            // The fingers set the speed, not the place: `tick` moves the row every frame. Unlike the drag, the
+            // fingers point where to go, like a joystick: to the right, the Space under the fingers moves right.
+            stickOffset = -progress(forFingerTravel: dx) / (Config.dockTravelPerTrackpadWidth * CGFloat(AppSettings.shared.sensitivity))
+            return
+        }
+        move(to: dragOrigin + progress(forFingerTravel: dx))
+    }
+
+    /// Joystick mode: how far the fingers are from where the hold ended, in trackpad widths, signed in the
+    /// direction the row moves. And how far the row has moved since then, in Spaces.
+    private var stickOffset: CGFloat = 0
+    private var stickTravel: CGFloat = 0
+
+    /// Joystick mode, every frame while dragging: moves the row by the speed the fingers ask for.
+    private func stepJoystick(_ delta: CGFloat) {
+        let distance = abs(stickOffset) - Config.joystickDeadZone
+        guard distance > 0, pendingRelease == nil else { return }
+        let t = min(distance / Config.joystickFullTravel, 1)
+        // Slow near the center for precise stops, fast far out.
+        let speed = Config.joystickMaxSpeed * CGFloat(AppSettings.shared.sensitivity) * t * sqrt(t)
+        stickTravel += (stickOffset > 0 ? speed : -speed) * delta
+        move(to: dragOrigin + stickTravel)
+        // At the first or last Space the row stops: do not build up travel that must be undone first.
+        stickTravel = progress - dragOrigin
+    }
+
+    /// Puts the row at `raw` Spaces from the base, moving the base on as the row passes whole Spaces.
+    private func move(to target: CGFloat) {
+        var raw = target
 
         // With a high sensitivity one drag can pass several spaces. Each time the fingers have crossed a
         // whole space, that space becomes the one the transition is measured from, and the Dock is sent
@@ -746,6 +779,11 @@ final class TransitionController {
             }
 
         case .dragging:
+            if AppSettings.shared.joystick, overlay.isVisible {
+                stepJoystick(CGFloat(delta))
+                let state = JoystickState(offset: stickOffset, focus: CGFloat(baseIndex) + progress, count: layout?.spaceIDs.count ?? 1)
+                overlay.setIndicator(AppSettings.shared.joystickIndicator, state)
+            }
             if overlay.isVisible {
                 overlay.render(progress: progress)
             }

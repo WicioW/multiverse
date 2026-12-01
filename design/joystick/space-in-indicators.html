@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wskaźniki joysticka: który Space</title>
+<style>
+  :root { --bg: #0b0c18; --card: #14162a; --text: #e8e9f3; --muted: #9a9cb5; --accent: #59c7fa; }
+  body { margin: 0; background: radial-gradient(ellipse at 30% 0%, #1b1d3a, var(--bg) 70%); background-color: var(--bg);
+         color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; padding: 32px 16px 64px; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 28px; }
+  section { background: var(--card); border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 18px 18px 8px; margin-bottom: 20px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  h2 span { color: var(--muted); font-weight: 400; }
+  .desc { color: var(--muted); margin: 0 0 12px; font-size: 14px; }
+  .state { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .state b { width: 92px; flex: none; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .state svg { flex: 1; min-width: 0; height: auto; background: #070814; border-radius: 12px; }
+  .gesture { position: sticky; top: 0; z-index: 2; background: rgba(11,12,24,.92); backdrop-filter: blur(8px);
+             border-bottom: 1px solid rgba(255,255,255,.08); padding: 10px 0 8px; margin: 0 0 20px; text-align: center; }
+  .gesture svg { width: 100%; max-width: 600px; height: auto; display: block; margin: 0 auto; }
+  #phase { font-size: 14px; color: var(--text); min-height: 21px; }
+  @media (max-width: 520px) { .state { flex-direction: column; align-items: stretch; gap: 4px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wskaźniki joysticka: który Space</h1>
+  <p class="lead">8 Spaces, obecny to 6. „W spoczynku”: palce w martwej strefie. „W ruchu”: palce w prawo, rząd jedzie do następnego (w połowie drogi między 6 a 7).</p>
+
+  <div class="gesture">
+    <svg id="pad" viewBox="0 0 600 76"></svg>
+    <div id="phase">…</div>
+  </div>
+
+  <section>
+    <h2>A · Track <span>+ kropki Spaces</span></h2>
+    <p class="desc">Nad torem rząd kropek, jedna na Space. Obecna jest większa i niebieska, a następna rozjaśnia się, gdy rząd się do niej zbliża. Tor pod spodem bez zmian.</p>
+    <div class="state"><b>Na żywo</b><svg id="aL" viewBox="0 0 600 100"></svg></div>
+    <div class="state"><b>W spoczynku</b><svg id="a0" viewBox="0 0 600 100"></svg></div>
+    <div class="state"><b>W ruchu</b><svg id="a1" viewBox="0 0 600 100"></svg></div>
+  </section>
+
+  <section>
+    <h2>D · Black hole <span>+ planety na orbicie</span></h2>
+    <p class="desc">Każdy Space to planeta w swoim kolorze, krążąca wokół czarnej dziury. Obecna jest z przodu, największa, z niebieską obwódką. W ruchu orbita się obraca (im szybciej, tym szybciej), a gwiazda z ogonem dalej pokazuje palce.</p>
+    <div class="state"><b>Na żywo</b><svg id="dL" viewBox="0 0 600 110"></svg></div>
+    <div class="state"><b>W spoczynku</b><svg id="d0" viewBox="0 0 600 110"></svg></div>
+    <div class="state"><b>W ruchu</b><svg id="d1" viewBox="0 0 600 110"></svg></div>
+  </section>
+
+  <section>
+    <h2>F · Warp <span>+ planety w szeregu</span></h2>
+    <p class="desc">Te same planety stoją w szeregu, a pierścień w środku jest celownikiem: obecny Space to planeta w pierścieniu. W ruchu szereg przesuwa się przez pierścień, a smugi lecą po stronie jazdy. Kropka palców jest na krótkiej kresce pod pierścieniem.</p>
+    <div class="state"><b>Na żywo</b><svg id="fL" viewBox="0 0 600 100"></svg></div>
+    <div class="state"><b>W spoczynku</b><svg id="f0" viewBox="0 0 600 100"></svg></div>
+    <div class="state"><b>W ruchu</b><svg id="f1" viewBox="0 0 600 100"></svg></div>
+  </section>
+
+  <section>
+    <h2>E · Map of Spaces <span>bez zmian, dla porównania</span></h2>
+    <p class="desc">Ekraniki zamiast kropek i planet.</p>
+    <div class="state"><b>Na żywo</b><svg id="eL" viewBox="0 0 600 100"></svg></div>
+    <div class="state"><b>W ruchu</b><svg id="e1" viewBox="0 0 600 100"></svg></div>
+  </section>
+</main>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs id="defs"></defs>
+</svg>
+
+<script>
+const N = 8, ACCENT = '#59c7fa';
+const PLANETS = ['#ff9e61', '#9966f2', '#7ad37a', '#e8d27a', '#f27aa8', '#59c7fa', '#6f8cff', '#c98a5a'];
+const rest = { pos: 0, speed: 0, focus: 5 };
+const moving = { pos: 0.55, speed: 0.42, focus: 5.3 };
+
+document.getElementById('defs').innerHTML = PLANETS.map((c, i) =>
+  `<radialGradient id="p${i}" cx="35%" cy="32%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/>` +
+  `<stop offset=".3" stop-color="${c}"/><stop offset="1" stop-color="#15142a"/></radialGradient>`).join('') +
+  `<linearGradient id="streakR"><stop offset="0" stop-color="${ACCENT}" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>` +
+  `<linearGradient id="streakL"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${ACCENT}" stop-opacity="0"/></linearGradient>` +
+  `<linearGradient id="tail"><stop offset="0" stop-color="#ff9e61" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient>` +
+  `<linearGradient id="tailL"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#ff9e61" stop-opacity=".1"/></linearGradient>`;
+
+const plate = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="rgba(13,13,33,.75)" stroke="rgba(255,255,255,.18)"/>`;
+const circle = (x, y, r, fill, extra = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;
+const ring = (x, y, r, stroke, w = 2) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${stroke}" stroke-width="${w}"/>`;
+const bar = (x0, x1, y, h, fill) => `<rect x="${Math.min(x0, x1)}" y="${y - h / 2}" width="${Math.abs(x1 - x0)}" height="${h}" rx="${h / 2}" fill="${fill}"/>`;
+const near = (i, s) => Math.max(0, 1 - Math.abs(i - s.focus));
+const lit = s => Math.round(s.focus);
+
+function track(s) {
+  let o = plate(40, 12, 520, 76);
+  const gap = 26, x0 = 300 - (N - 1) / 2 * gap;
+  for (let i = 0; i < N; i++) {
+    const x = x0 + i * gap;
+    o += i === lit(s)
+      ? circle(x, 34, 10, ACCENT, 'opacity=".18"') + circle(x, 34, 6, ACCENT)
+      : circle(x, 34, 4, `rgba(255,255,255,${0.25 + 0.4 * near(i, s)})`);
+  }
+  const y = 64, half = 220, dead = 0.03 / 0.33 * half, x = 300 + s.pos * half;
+  o += bar(300 - dead, 300 + dead, y, 8, 'rgba(255,255,255,.12)');
+  if (s.speed) o += bar(300, x, y, 6, 'rgba(89,199,250,.8)');
+  o += ring(300, y, 7, 'rgba(255,255,255,.7)') + circle(x, y, 6, s.speed ? ACCENT : 'rgba(255,255,255,.9)');
+  return o;
+}
+
+function planet(i, x, y, r, current) {
+  let o = circle(x, y, r, `url(#p${i})`);
+  if (current) o = ring(x, y, r + 4, ACCENT, 1.6) + o;
+  return o;
+}
+
+function blackHole(s) {
+  const cx = 300, cy = 55, rx = 170, ry = 30;
+  let o = plate(40, 8, 520, 94);
+  o += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="rgba(255,255,255,.1)" stroke-dasharray="2 5"/>`;
+  const ps = [...Array(N).keys()].map(i => {
+    const a = (i - s.focus) * 2 * Math.PI / N, depth = Math.cos(a);
+    return { i, x: cx + rx * Math.sin(a), y: cy + ry * depth, depth, r: 3 + 4.5 * (depth + 1) / 2 };
+  }).sort((p, q) => p.depth - q.depth);
+  const draw = p => `<g opacity="${0.45 + 0.55 * (p.depth + 1) / 2}">${planet(p.i, p.x, p.y, p.r, p.i === lit(s))}</g>`;
+  o += ps.filter(p => p.depth < 0).map(draw).join('');
+  // the hole and its disk
+  o += `<g transform="translate(${cx} ${cy}) rotate(-11) scale(1 .38)">` +
+    ring(0, 0, 20, 'rgba(255,158,97,.6)', 2.4) + ring(0, 0, 16, 'rgba(153,102,242,.6)', 2.4) + ring(0, 0, 12, 'rgba(89,199,250,.6)', 2.4) + '</g>';
+  o += circle(cx, cy, 6, '#000');
+  // the fingers: a star whose tail grows with the speed
+  const x = cx + s.pos * 120;
+  if (s.speed) o += bar(cx + 10 * Math.sign(s.speed), x, cy, 2 + 6 * Math.abs(s.speed), s.speed > 0 ? 'url(#tail)' : 'url(#tailL)');
+  o += circle(x, cy, 7, 'rgba(255,255,255,.25)') + circle(x, cy, 4.5, '#fff');
+  o += ps.filter(p => p.depth >= 0).map(draw).join('');
+  return o;
+}
+
+function warp(s, time = 0.6) {
+  const cy = 42, gap = 46;
+  let o = plate(40, 10, 520, 80);
+  if (s.speed) {
+    // each streak runs outwards and starts again, faster with more speed
+    const dir = s.speed > 0 ? 1 : -1, k = Math.abs(s.speed);
+    [[-14, 50, .1], [-8, 90, .5], [6, 70, .8], [12, 110, .3]].forEach(([dy, len, phase]) => {
+      const cycle = (time * (0.8 + 2.4 * k) + phase) % 1, start = 26 + cycle * 130;
+      const a = 300 + dir * start, b = 300 + dir * Math.min(start + len * (0.4 + 0.6 * k), 250);
+      if (Math.abs(b - a) < 2) return;
+      o += `<rect x="${Math.min(a, b)}" y="${cy + dy - 0.8}" width="${Math.abs(b - a)}" height="1.6" fill="url(#${dir > 0 ? 'streakR' : 'streakL'})"/>`;
+    });
+  }
+  for (let i = 0; i < N; i++) {
+    const d = i - s.focus, x = 300 + d * gap;
+    if (Math.abs(d) > 5.2) continue;
+    // grows as it enters the ring
+    o += `<g opacity="${Math.max(0.15, 1 - Math.abs(d) / 5)}">${planet(i, x, cy, 7 - 2.5 * Math.min(Math.abs(d), 1), false)}</g>`;
+  }
+  o += ring(300, cy, 14, 'rgba(255,255,255,.75)');
+  const y = 72, x = 300 + s.pos * 16;
+  o += bar(284, 316, y, 2, 'rgba(255,255,255,.2)') + circle(x, y, 3.5, s.speed ? ACCENT : 'rgba(255,255,255,.85)');
+  return o;
+}
+
+function spaceMap(s) {
+  let o = plate(150, 14, 300, 72);
+  const w = 22, h = 14, gap = 5, total = N * w + (N - 1) * gap;
+  for (let i = 0; i < N; i++) {
+    const x = 300 - total / 2 + i * (w + gap);
+    o += `<rect x="${x}" y="30" width="${w}" height="${h}" rx="3" fill="${i === lit(s) ? ACCENT : `rgba(255,255,255,${0.22 + 0.25 * near(i, s)})`}"/>`;
+  }
+  const y = 62, x = 300 + s.pos * 110;
+  o += `<rect x="299.25" y="${y - 3.5}" width="1.5" height="7" fill="rgba(255,255,255,.6)"/>`;
+  if (s.speed) o += bar(300, x, y, 2.5, 'rgba(89,199,250,.7)');
+  return o + circle(x, y, 3.5, '#fff');
+}
+
+const put = (id, f, s) => document.getElementById(id).innerHTML = f(s);
+put('a0', track, rest); put('a1', track, moving);
+put('d0', blackHole, rest); put('d1', blackHole, moving);
+put('f0', warp, rest); put('f1', warp, moving);
+put('e1', spaceMap, moving);
+
+// The live run: the same rules as the app. Fingers away from the hold point set the speed (Spaces per second).
+const DEAD = 0.03, FULL = 0.3, MAX = 6, REACH = DEAD + FULL;
+const script = [ // [seconds, fingers -1...1 along the track, what happens]
+  [1.6, 0, 'Przytrzymanie skończone: palce w środku, rząd stoi'],
+  [0.5, 0.45, 'Palce lekko w prawo…'],
+  [2.6, 0.45, '…i trzymasz: rząd jedzie powoli w prawo'],
+  [0.5, 0, 'Palce z powrotem w środku…'],
+  [1.4, 0, '…rząd staje'],
+  [0.5, -0.9, 'Palce mocno w lewo…'],
+  [2.6, -0.9, '…rząd jedzie szybko w lewo i staje na pierwszym Space'],
+  [0.5, 0, 'Palce w środku'],
+  [1.2, 0, 'Podniesienie palców: przejście na Space najbliżej środka'],
+];
+const total = script.reduce((a, [d]) => a + d, 0);
+const speedOf = pos => {
+  const off = pos * REACH, t = Math.min((Math.abs(off) - DEAD) / FULL, 1);
+  return t > 0 ? Math.sign(off) * t * Math.sqrt(t) : 0;
+};
+let focus = 1, last = 0, lastLoop = -1;
+
+function pad(pos, text) {
+  const x = 300 + pos * 130;
+  let o = `<rect x="140" y="6" width="320" height="64" rx="10" fill="#1a1c33" stroke="rgba(255,255,255,.15)"/>`;
+  o += `<text x="150" y="20" fill="rgba(255,255,255,.35)" font-size="10">gładzik</text>`;
+  o += `<line x1="300" y1="16" x2="300" y2="60" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/>`;
+  o += `<rect x="${300 - DEAD / REACH * 130}" y="16" width="${2 * DEAD / REACH * 130}" height="44" fill="rgba(255,255,255,.06)"/>`;
+  [-14, 0, 14].forEach((dx, i) => o += circle(x + dx, 38 + (i === 1 ? -6 : 0), 6, 'rgba(255,255,255,.85)'));
+  const sp = MAX * speedOf(pos);
+  o += `<text x="480" y="34" fill="#9a9cb5" font-size="12">Space ${Math.round(focus) + 1} z ${N}</text>`;
+  o += `<text x="480" y="52" fill="#9a9cb5" font-size="12">${sp ? (sp > 0 ? '→ ' : '← ') + Math.abs(sp).toFixed(1) + ' / s' : 'stoi'}</text>`;
+  document.getElementById('pad').innerHTML = o;
+  document.getElementById('phase').textContent = text;
+}
+
+function frame(now) {
+  const t = now / 1000, dt = Math.min(t - last, 0.05); last = t;
+  const loop = Math.floor(t / total), lt = t % total;
+  if (loop !== lastLoop) { focus = 1; lastLoop = loop; }
+  // where in the script: ramps move the fingers, holds keep them
+  let acc = 0, prev = 0, pos = 0, text = '';
+  for (const [d, target, label] of script) {
+    if (lt < acc + d) { const u = (lt - acc) / d; pos = prev + (target - prev) * Math.min(1, u * 1.2); text = label; break; }
+    acc += d; prev = target;
+  }
+  const s = speedOf(pos);
+  focus = Math.min(Math.max(focus + s * MAX * dt, 0), N - 1);
+  const last8 = lt > total - 1.2;
+  if (last8) focus += (Math.round(focus) - focus) * Math.min(1, dt * 8);
+  const st = { pos, speed: s, focus };
+  pad(pos, text);
+  put('aL', track, st); put('dL', blackHole, st); put('eL', spaceMap, st);
+  document.getElementById('fL').innerHTML = warp(st, t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -18,11 +18,24 @@ final class AppSettings: ObservableObject {
     private static let dockMovesWithSpaceKey = "dockMovesWithSpace"
     private static let roundedCornersKey = "roundedCorners"
     private static let holdDelayKey = "holdDelay"
+    private static let joystickKey = "joystick"
+    private static let indicatorKey = "joystickIndicator"
     private let defaults = UserDefaults.standard
 
     /// Seconds three fingers must rest before the row appears.
     @Published var holdDelay: Double {
         didSet { defaults.set(holdDelay, forKey: Self.holdDelayKey) }
+    }
+
+    /// False: the row follows the fingers (drag). True: the distance of the fingers from where the hold
+    /// ended sets the speed and the direction of the row, and it keeps moving while they rest to the side.
+    @Published var joystick: Bool {
+        didSet { defaults.set(joystick, forKey: Self.joystickKey) }
+    }
+
+    /// How the joystick mode shows the fingers against the center, under the row.
+    @Published var joystickIndicator: JoystickIndicatorStyle {
+        didSet { defaults.set(joystickIndicator.rawValue, forKey: Self.indicatorKey) }
     }
 
     @Published var speed: Double {
@@ -52,6 +65,8 @@ final class AppSettings: ObservableObject {
         let stored = defaults.double(forKey: Self.speedKey)
         speed = stored > 0 ? min(max(stored, Self.speedRange.lowerBound), Self.speedRange.upperBound) : 1
 
+        joystick = defaults.bool(forKey: Self.joystickKey)
+        joystickIndicator = defaults.string(forKey: Self.indicatorKey).flatMap(JoystickIndicatorStyle.init(rawValue:)) ?? .track
         let storedHold = defaults.double(forKey: Self.holdDelayKey)
         holdDelay = storedHold > 0
             ? min(max(storedHold, Self.holdDelayRange.lowerBound), Self.holdDelayRange.upperBound) : Config.holdDelay

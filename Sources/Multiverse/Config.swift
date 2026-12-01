@@ -48,6 +48,14 @@ enum Config {
 
     // MARK: Dock
 
+    /// Joystick mode: no movement while the fingers are this close to where the hold ended, in trackpad
+    /// widths, so a resting hand does not drift the row.
+    static let joystickDeadZone: CGFloat = 0.03
+    /// Joystick mode: the fingers this far past the dead zone, in trackpad widths, give the full speed.
+    static let joystickFullTravel: CGFloat = 0.3
+    /// Joystick mode: the full speed of the row, in Spaces per second, at "Row speed" 1.
+    static let joystickMaxSpeed: CGFloat = 6
+
     /// Seconds three fingers must rest, before any movement, to bring up the row of all spaces.
     static let holdDelay: Double = 0.3
     /// Size of the app names under the screens in the row, in points.

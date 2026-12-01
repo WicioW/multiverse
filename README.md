@@ -63,9 +63,20 @@ build is untested.
    **Screen & System Audio Recording**, then **Device Control and Data Access** (called Accessibility
    before macOS 27). Multiverse restarts by itself when it gets the second one, and then both work.
 
-Two sliders in the menu set the gesture: **Hold before the row appears** (0.15–1 s, 0.3 s by default)
-and **Row speed** (how many Spaces one swipe across the trackpad passes, about 1 to 7). The menu also
-has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
+**Settings…** in the menu (⌘,) opens the settings window:
+
+- **After the hold**: **Drag** (the row follows your fingers; moving them back moves the row back) or
+  **Joystick** (hold your fingers to one side and the row keeps moving that way, faster the further out;
+  back in the middle it stops). The joystick is for many Spaces, where the trackpad runs out before the
+  last one.
+- **Hold before the row appears** (0.15–1 s, 0.3 s by default) and **Row speed** (with Drag, how many
+  Spaces one swipe across the trackpad passes, about 1 to 7; with Joystick, up to about 2 to 12 Spaces
+  per second).
+- **Joystick indicator**: what shows under the row in joystick mode, where your fingers are against the
+  middle and which Space you are on: **Track** (dots), **Black hole** (planets on an orbit), **Map of
+  Spaces** (small screens) or **Warp** (planets passing through a ring).
+
+The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
 release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
 checks that it is signed with the same key as this copy, replaces the app and restarts it. Nothing
 installs without that click, and an update keeps your permissions.
