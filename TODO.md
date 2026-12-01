@@ -7,6 +7,14 @@ Today it is fixed: `Config.dockTravelPerTrackpadWidth` (3.5 Spaces per trackpad 
 `AppSettings.sensitivity`, which has no control in Multiverse (there is no settings window).
 Add a control, for example a few steps in the menu bar menu.
 
+## 0b. A setting for how long to hold before the row appears
+
+Requested 2026-12-01: the user wants to choose how long three fingers must rest before the row
+appears. Today it is fixed: `Config.holdDelay` (0.3 s), read in `TransitionController.handle` as
+`recognizer.holdDelay`. Make it a stored setting next to the sensitivity, for example 0.2 / 0.3 /
+0.5 s. Shorter makes the row easier to reach; longer makes it less likely to start by accident.
+The README, the site (`docs/index.html`, the demo's `C.hold`) and the rendered GIF say 0.3 s.
+
 ## 1. After a restart every thumbnail is only the wallpaper (fixed 2026-12-01: `WindowComposer`)
 
 Reported 2026-11-30: after Multiverse starts again, a held three-finger swipe shows a row of empty
