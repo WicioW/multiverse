@@ -96,8 +96,6 @@ final class Snapshotter {
 
     private var displays: [CGDirectDisplayID: SCDisplay] = [:]
     private var islandWindows: [SCWindow] = []
-    /// Windows of this app that are on screen (the overlay).
-    private var ownWindows: [SCWindow] = []
     private var waiters: [CGDirectDisplayID: [(Snapshot?) -> Void]] = [:]
     /// The capture that runs for each display. A result with a different number is from a capture that
     /// was given up, and it is ignored.
@@ -117,8 +115,6 @@ final class Snapshotter {
                         $0.owningApplication?.bundleIdentifier == Self.islandOwnerBundleID
                             && $0.windowLayer > Self.menuBarWindowLayer
                     }
-                    let pid = ProcessInfo.processInfo.processIdentifier
-                    self.ownWindows = content.windows.filter { $0.owningApplication?.processID == pid }
                 }
                 completion?()
             }
@@ -362,11 +358,7 @@ final class Snapshotter {
     }
 
     /// True when two samples show the same screen. A text cursor that blinks does not count as a change.
-    ///
-    /// `sameDesktop` asks a different question: are the two samples of the same desktop, with some time
-    /// between them? Small changes (a clock, text that is being written) are then allowed. Two different
-    /// desktops differ in most of the picture, so this test is safe to make much less strict.
-    static func samplesMatch(_ a: [UInt8], _ b: [UInt8], sameDesktop: Bool = false) -> Bool {
+    static func samplesMatch(_ a: [UInt8], _ b: [UInt8]) -> Bool {
         guard a.count == b.count, !a.isEmpty else { return false }
         var total = 0
         var changed = 0
@@ -375,45 +367,7 @@ final class Snapshotter {
             total += difference
             if difference > 16 { changed += 1 }
         }
-        if sameDesktop {
-            return Double(total) / Double(a.count) < 6 && changed * 12 < a.count
-        }
         return Double(total) / Double(a.count) < 0.6 && changed * 400 < a.count
-    }
-
-    /// Captures a screen as it is below one of our windows, while that window covers it.
-    /// Call `refreshDisplays` after the window is on screen and before this, so the window is known.
-    /// `includesDock` says if that window is above the Dock. If it is not, the image has no island to cover.
-    func captureBelow(windowNumber: Int, screen: NSScreen, includesDock: Bool = true, completion: @escaping (Snapshot?) -> Void) {
-        let displayID = screen.displayID
-        let scale = screen.backingScaleFactor
-        let onScreenBelowWindow: UInt32 = 1 << 2
-        guard windowNumber > 0,
-              let image = Self.windowListImage?(CGDisplayBounds(displayID), onScreenBelowWindow, UInt32(windowNumber), 0)?
-                  .takeRetainedValue()
-        else {
-            completion(nil)
-            return
-        }
-
-        var snapshot = Snapshot(image: image, includesDock: includesDock)
-        guard includesDock, let islandFrame = Self.islandFrame(on: screen), !islandWindows.isEmpty, !ownWindows.isEmpty,
-              let display = displays[displayID]
-        else {
-            completion(snapshot)
-            return
-        }
-
-        let filter = SCContentFilter(display: display, excludingWindows: islandWindows + ownWindows)
-        let configuration = filteredConfiguration(for: display, scale: scale)
-        SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) { filtered, _ in
-            DispatchQueue.main.async {
-                if let filtered {
-                    Self.addPatch(to: &snapshot, from: filtered, islandFrame: islandFrame, scale: scale)
-                }
-                completion(snapshot)
-            }
-        }
     }
 
     private func finish(_ displayID: CGDirectDisplayID, _ snapshot: Snapshot?, _ number: Int) {

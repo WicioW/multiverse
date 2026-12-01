@@ -8,7 +8,7 @@ import ServiceManagement
 /// A swipe with no hold is left to macOS, or to Interspace when it runs.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let loginItemSetUpKey = "loginItemSetUp"
-    /// Posted with `["active": Bool]` while a row gesture (or a visit of all spaces) runs. Interspace,
+    /// Posted with `["active": Bool]` while a row gesture runs. Interspace,
     /// with its patch, stands aside for that time: it does not take the swipe and lets our switches through.
     static let activeNotification = Notification.Name("com.cnrad.interspace.standAside")
 
@@ -41,12 +41,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             setOpensAtLogin(true)
         }
 
-        controller.hideMenuBarIcon = { [weak self] screen in
-            self?.hideIconForLoader(on: screen)
-        }
-        controller.showMenuBarIcon = { [weak self] in
-            self?.statusItem?.button?.alphaValue = 1
-        }
         controller.onBusyChanged = { [weak self] busy in
             // The gesture tap exists only during our own gesture (from the hold until the switch is done).
             // A tap whose app loses Accessibility holds every event of the user until the app ends, so outside
@@ -187,18 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
     }
 
-    /// Hides the icon and gives its place on `screen`, for the loader on the cover of the visit of all spaces.
-    private func hideIconForLoader(on screen: NSScreen) -> Overlay.Loader? {
-        guard let button = statusItem?.button, let window = button.window,
-              window.occlusionState.contains(.visible)
-        else { return nil }
-        let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-        guard screen.frame.contains(frame) else { return nil }
-        let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        button.alphaValue = 0
-        return Overlay.Loader(frame: frame, color: CGColor(gray: dark ? 1 : 0, alpha: 1))
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         evaluate()
         menu.removeAllItems()
@@ -257,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         let support = actionItem("Support on Ko-fi…", #selector(openSupport))
-        support.image = Self.symbol("cup.and.saucer.fill", color: nil)
+        support.image = Self.symbol("cup.and.saucer.fill", color: NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1))  // Ko-fi coral
         menu.addItem(support)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         menu.addItem(infoItem("Multiverse \(version)"))

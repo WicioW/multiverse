@@ -12,9 +12,7 @@ private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "sp
 /// When a swipe commits, the real switch is posted at once below the overlay,
 /// the base moves to the new space, and the spring always runs to 0.
 ///
-/// A press of the keyboard shortcut is a swipe that commits at once. A press during a transition moves
-/// the base again and keeps the position and the speed of the picture, so the picture turns around from
-/// where it is. The Dock gets one switch at a time: see `pumpDock`.
+/// The Dock gets one switch at a time: see `pumpDock`.
 final class TransitionController {
     private enum Phase {
         case idle
@@ -26,8 +24,6 @@ final class TransitionController {
         case holding
         /// Fade from the snapshot to the live desktop.
         case revealing
-        /// Visiting every space behind a frozen image of the screen, to capture it.
-        case touring
     }
 
     /// Set to false to make every gesture callback do nothing.
@@ -48,8 +44,6 @@ final class TransitionController {
     private var dockIndex = 0
     /// When the last switch was posted in this transition. 0: none yet.
     private var dockPostTime: CFTimeInterval = 0
-    /// The release that waits for the snapshot is a press of the keyboard shortcut.
-    private var keyPending = false
     private var progress: CGFloat = 0
     private var velocity: CGFloat = 0
     private var dragOrigin: CGFloat = 0
@@ -59,8 +53,8 @@ final class TransitionController {
     private var captureStarted: CFTimeInterval = 0
     private var captureFinished = false
     private var captureFailed = false
-    /// A release that arrived before the snapshot.
-    private var pendingRelease: (target: Int, velocity: CGFloat)?
+    /// The target of a release that arrived before the snapshot.
+    private var pendingRelease: Int?
 
     /// The image of the current space has no Dock in it, so the overlay goes below the real Dock.
     /// It comes from the capture and not from the setting: the capture can fail to leave the Dock out.
@@ -80,17 +74,6 @@ final class TransitionController {
     /// Counts the changes of the displays, so a picture made for the displays before a change is not kept.
     private var wallpaperGeneration = 0
     private var knownSpaces: [String: [UInt64]] = [:]
-
-    /// The visit of all spaces freezes the screen below a picture of it. A loader on that picture, where
-    /// the menu bar icon is, shows that the app is at work. The real icon cannot do this: it is below the cover.
-    ///
-    /// `hideMenuBarIcon` is called before the picture for the cover is taken. It hides the icon, so the
-    /// picture has an empty place for the loader, and returns that place. `nil`: no loader on this screen.
-    var hideMenuBarIcon: ((NSScreen) -> Overlay.Loader?)?
-    /// Called when the cover is on screen and hides the menu bar, and when a visit stops for any reason.
-    var showMenuBarIcon: (() -> Void)?
-    /// How long the menu bar needs to draw without the icon before the picture is taken.
-    private static let iconHideTime = 0.08
 
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
@@ -113,37 +96,15 @@ final class TransitionController {
     private var lastSample: [UInt8]?
     private var refreshToken = 0
 
-
-    /// Space indexes still to visit, in order. The last one is the space the visit started on.
-    /// A swipe in the Instant transition is in progress, and it has already switched (or cannot).
-    private var instantSwipeActive = false
-    private var instantSwipeFired = false
-    /// The space the Instant swipe started on, the direction of its first movement (+1 or -1),
-    /// and the number of spaces it has gone since, with a sign.
-    private var instantOrigin = 0
-    private var instantDirection = 0
-    private var instantSteps = 0
-    /// Keeps the Dock going to the space the swipe asked for, one step at a time, also after the fingers lift.
-    private var instantPump: Timer?
-
-    private var tourRoute: [Int] = []
-    private var tourToken = 0
-    /// The kind of image this visit makes: with the Dock in it, or without.
-    private var tourIncludesDock = true
-    /// A small copy of the desktop the visit started on. The cover goes away only when the live desktop
-    /// looks like this again.
-    private var tourOriginSample: [UInt8]?
-
     init() {
         recognizer.onArm = { [weak self] in self?.arm() }
         recognizer.onBegin = { [weak self] in self?.begin() }
-        recognizer.onHold = { [weak self] in self?.rowMode = true }
         recognizer.onChange = { [weak self] dx in self?.change(dx) }
         recognizer.onEnd = { [weak self] velocity, cancelled in self?.end(velocity: velocity, cancelled: cancelled) }
     }
 
     func handle(_ frame: TouchFrame) {
-        guard isEnabled, phase != .touring else {
+        guard isEnabled else {
             // Diagnostic, at most every 2 s: three fingers down but the app does not listen.
             let now = CACurrentMediaTime()
             if frame.points.count >= 3, now - lastBlockedLog > 2 {
@@ -195,16 +156,10 @@ final class TransitionController {
 
     // MARK: - Gesture
 
-    private var isInstant: Bool {
-        !rowMode && AppSettings.shared.transition == .instant
-    }
-
-    /// This gesture began with a hold: it shows the row of all spaces, whatever the chosen transition.
-    private var rowMode = false
     private var lastBlockedLog: CFTimeInterval = 0
     /// For the diagnostic log in `AppDelegate`.
     var debugState: String { "enabled \(isEnabled), phase \(phase), overlay \(overlay.isVisible)" }
-    /// Called when the app starts or stops using the trackpad swipe: a row gesture, or a visit of all spaces.
+    /// Called when the app starts or stops using the trackpad swipe: a row gesture.
     var onBusyChanged: ((Bool) -> Void)?
     private var busy = false {
         didSet { if busy != oldValue { onBusyChanged?(busy) } }
@@ -214,28 +169,11 @@ final class TransitionController {
     private var spaceLabels: [UInt64: String] = [:]
 
     private func arm() {
-        rowMode = false
-        // Instant draws nothing, so it needs no image.
-        guard Config.captureOnTouchDown, !isInstant, phase == .idle, !overlay.isVisible else { return }
+        guard Config.captureOnTouchDown, phase == .idle, !overlay.isVisible else { return }
         prepare()
     }
 
     private func begin() {
-        if isInstant, phase == .idle, !overlay.isVisible {
-            if instantPump == nil {
-                // Only the list of spaces is needed, to know if there is a space in that direction.
-                layout = currentLayout()
-                setBase(layout?.currentIndex ?? 0)
-            }
-            // If the Dock is still on its way from the swipe before, this one goes on from where that one ends.
-            instantOrigin = baseIndex
-            instantDirection = 0
-            instantSteps = 0
-            instantSwipeActive = layout != nil
-            instantSwipeFired = false
-            return
-        }
-
         let now = CACurrentMediaTime()
         lastFrameTime = now
         startWatchdog()
@@ -249,12 +187,9 @@ final class TransitionController {
             liveReady = false
             overlay.alpha = 1
             pendingRelease = nil
-            keyPending = false
             dragOrigin = progress
             velocity = 0
             phase = .dragging
-            overlay.style = rowMode ? .dock : AppSettings.shared.transition
-            if !rowMode { overlay.spread = 0 }
             refreshLabels()
             assignCards()
             busy = true
@@ -277,7 +212,6 @@ final class TransitionController {
         dragOrigin = 0
         didSwitch = false
         pendingRelease = nil
-        keyPending = false
         phase = .dragging
         busy = true
         refreshLabels()
@@ -287,11 +221,9 @@ final class TransitionController {
         startDockSpreadIfNeeded()
     }
 
-    private var isDock: Bool { rowMode }
-
     /// Once per gesture: the window list is a call to the WindowServer.
     private func refreshLabels() {
-        guard rowMode, let layout else {
+        guard let layout else {
             spaceLabels = [:]
             return
         }
@@ -300,25 +232,21 @@ final class TransitionController {
 
     /// The Dock transition fans the screens out while the fingers are down, so it needs frames then too.
     private func startDockSpreadIfNeeded() {
-        if isDock { startLink() }
+        startLink()
     }
 
     /// A release can come before the snapshot. When the snapshot takes too long, switch with no transition.
     private func switchWithoutOverlayIfLate() {
         let token = captureToken
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self, self.captureToken == token, let release = self.pendingRelease else { return }
+            guard let self, self.captureToken == token, let target = self.pendingRelease else { return }
             self.pendingRelease = nil
             self.captureToken += 1
-            self.switchWithoutOverlay(release.target)
+            self.switchWithoutOverlay(target)
         }
     }
 
     private func change(_ dx: CGFloat) {
-        if instantSwipeActive {
-            instantChange(progress(forFingerTravel: dx))
-            return
-        }
         guard phase == .dragging, pendingRelease == nil else { return }
         let now = CACurrentMediaTime()
         lastFrameTime = now
@@ -346,20 +274,15 @@ final class TransitionController {
     }
 
     private func end(velocity fingerVelocity: CGFloat, cancelled: Bool) {
-        if instantSwipeActive {
-            instantSwipeActive = false
-            finishInstantIfDone()
-            return
-        }
         guard phase == .dragging, pendingRelease == nil else { return }
         stopWatchdog()
 
         let releaseVelocity = progress(forFingerTravel: fingerVelocity)
-        let target = cancelled ? 0 : self.target(for: progress, velocity: releaseVelocity)
+        let target = cancelled ? 0 : self.target(for: progress)
         log.notice("end: progress \(self.progress) velocity \(releaseVelocity) target \(target) overlay \(self.overlay.isVisible) captureFinished \(self.captureFinished) captureFailed \(self.captureFailed)")
 
         if overlay.isVisible {
-            commit(target: target, velocity: releaseVelocity)
+            commit(target: target)
         } else if target == 0 {
             // Nothing was shown and nothing changes.
             reset()
@@ -368,102 +291,24 @@ final class TransitionController {
             switchWithoutOverlay(target)
         } else {
             // A very fast flick can end before the snapshot arrives. Run the animation when it does.
-            pendingRelease = (target, releaseVelocity)
+            pendingRelease = target
             switchWithoutOverlayIfLate()
         }
     }
 
-    // MARK: - Instant
-
-    /// How far the fingers must come back past a step before that step is undone, in spaces.
-    /// Without it, fingers that rest on the line between two steps would switch back and forth.
-    private static let instantBackMargin: CGFloat = 0.15
-
-    /// `travel` is how far the fingers have moved since the swipe started, in spaces, with the swipe
-    /// sensitivity in it. The first movement switches one space at once. After that, each further whole
-    /// space of travel switches one more, as a scroll does, and travel back undoes them.
-    /// At normal sensitivity a full trackpad width is under one space, so one swipe is one space.
-    private func instantChange(_ travel: CGFloat) {
-        guard let layout else { return }
-        if !instantSwipeFired {
-            guard travel != 0 else { return }
-            instantSwipeFired = true
-            instantDirection = travel > 0 ? 1 : -1
-        }
-        // In the direction of the first movement. The first step is there at no travel at all.
-        let forward = travel * CGFloat(instantDirection) + 1
-        var steps = instantSteps * instantDirection
-        while forward >= CGFloat(steps + 1) { steps += 1 }
-        while forward < CGFloat(steps) - Self.instantBackMargin { steps -= 1 }
-
-        let wanted = min(max(instantOrigin + steps * instantDirection, 0), layout.spaceIDs.count - 1)
-        // At the first or the last space the count stops too, so the way back starts at once.
-        instantSteps = wanted - instantOrigin
-        guard wanted != baseIndex else { return }
-        baseIndex = wanted
-        pumpDock()
-        if instantPump == nil, dockIndex != baseIndex {
-            // The Dock takes one step at a time. This sends the next one when the step before is done.
-            let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-                guard let self else { return }
-                self.pumpDock()
-                self.finishInstantIfDone()
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            instantPump = timer
-        }
+    private func target(for progress: CGFloat) -> Int {
+        // The fingers point at a screen in the row: take the nearest one, whatever the speed.
+        if progress > 0.5, hasNext { return 1 }
+        if progress < -0.5, hasPrevious { return -1 }
+        return 0
     }
 
-    /// Ends the Instant swipe when the fingers are up and the Dock is where the swipe asked.
-    private func finishInstantIfDone() {
-        guard !instantSwipeActive, dockIndex == baseIndex || layout == nil else { return }
-        instantPump?.invalidate()
-        instantPump = nil
-        if phase == .idle, !overlay.isVisible {
-            layout = nil
-        }
-    }
-
-    private func target(for progress: CGFloat, velocity: CGFloat) -> Int {
-        if isDock {
-            // The fingers point at a screen in the row: take the nearest one, whatever the speed.
-            if progress > 0.5, hasNext { return 1 }
-            if progress < -0.5, hasPrevious { return -1 }
-            return 0
-        }
-        var target = 0
-        if progress > Config.commitThreshold, hasNext {
-            target = 1
-        } else if progress < -Config.commitThreshold, hasPrevious {
-            target = -1
-        }
-
-        if velocity > Config.flickVelocity {
-            if target == -1 {
-                target = 0
-            } else if progress > Config.flickMinProgress, hasNext {
-                target = 1
-            }
-        } else if velocity < -Config.flickVelocity {
-            if target == 1 {
-                target = 0
-            } else if progress < -Config.flickMinProgress, hasPrevious {
-                target = -1
-            }
-        }
-        return target
-    }
-
-    private func commit(target: Int, velocity releaseVelocity: CGFloat) {
-        // A press of the shortcut during a snap starts the next one here.
+    private func commit(target: Int) {
         if target != 0 {
             retarget(by: target)
         }
-        velocity = min(max(releaseVelocity, -TransitionMath.maxReleaseVelocity), TransitionMath.maxReleaseVelocity)
-        if isDock {
-            // The chosen screen grows in place. A throw would carry the row past it.
-            velocity = 0
-        }
+        // The chosen screen grows in place. A throw would carry the row past it.
+        velocity = 0
         stabilityToken += 1
         stabilityStarted = false
         liveReady = false
@@ -516,7 +361,7 @@ final class TransitionController {
         guard layout != nil, dockIndex != baseIndex else { return }
         // In the row the fingers pass many spaces. A Dock switch below the overlay at each one flashes
         // the screen, so the Dock waits for the release and then takes all the steps.
-        if rowMode, phase == .dragging { return }
+        if phase == .dragging { return }
         let now = CACurrentMediaTime()
         if dockPostTime > 0, !dockIsOn(dockIndex) {
             guard now - dockPostTime > 1.0 else { return }
@@ -636,12 +481,12 @@ final class TransitionController {
         if !captureFailed {
             present()
         }
-        guard let release = pendingRelease else { return }
+        guard let target = pendingRelease else { return }
         pendingRelease = nil
         if overlay.isVisible {
-            commit(target: release.target, velocity: release.velocity)
+            commit(target: target)
         } else {
-            switchWithoutOverlay(release.target)
+            switchWithoutOverlay(target)
         }
     }
 
@@ -688,11 +533,6 @@ final class TransitionController {
         cache.removeAll()
         packed.removeAll()
         cacheOrder.removeAll()
-    }
-
-    /// The kind of image we have of a space: with the Dock in it, or without. Nil when we have none.
-    private func imageIncludesDock(_ spaceID: UInt64) -> Bool? {
-        cache[spaceID]?.includesDock ?? packed[spaceID]?.includesDock
     }
 
     // MARK: - Memory
@@ -785,7 +625,6 @@ final class TransitionController {
             log.notice("replaced the overlay window before it was shown: it was not on every desktop")
         }
         overlay.isBelowDock = overlayIsBelowDock
-        overlay.style = rowMode ? .dock : AppSettings.shared.transition
         overlay.roundsCorners = AppSettings.shared.roundedCorners
         CATransaction.begin()
         overlay.attach(to: layout.screen)
@@ -831,8 +670,7 @@ final class TransitionController {
     /// Content follows the fingers: with natural scrolling, fingers that move left bring in the space on the right.
     private func progress(forFingerTravel dx: CGFloat) -> CGFloat {
         let natural = (UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool) ?? true
-        let perWidth = rowMode ? Config.dockTravelPerTrackpadWidth : Config.travelPerTrackpadWidth
-        return (natural ? -dx : dx) * perWidth * CGFloat(AppSettings.shared.sensitivity)
+        return (natural ? -dx : dx) * Config.dockTravelPerTrackpadWidth * CGFloat(AppSettings.shared.sensitivity)
     }
 
     // MARK: - Animation
@@ -859,11 +697,9 @@ final class TransitionController {
             pumpDock()
         }
 
-        if overlay.style == .dock {
-            // Out into the row while the fingers are down, back to full size after the release.
-            let step = CGFloat(delta) / Config.dockSpreadDuration
-            overlay.spread = phase == .dragging ? min(overlay.spread + step, 1) : max(overlay.spread - step, 0)
-        }
+        // Out into the row while the fingers are down, back to full size after the release.
+        let step = CGFloat(delta) / Config.dockSpreadDuration
+        overlay.spread = phase == .dragging ? min(overlay.spread + step, 1) : max(overlay.spread - step, 0)
 
         switch phase {
         case .settling:
@@ -910,11 +746,11 @@ final class TransitionController {
             }
 
         case .dragging:
-            if overlay.isVisible, overlay.style == .dock {
+            if overlay.isVisible {
                 overlay.render(progress: progress)
             }
 
-        case .idle, .touring:
+        case .idle:
             break
         }
     }
@@ -963,14 +799,7 @@ final class TransitionController {
                 self.liveReady = true
                 return
             }
-            if let origin = self.tourOriginSample {
-                // After a visit of all spaces: not "has it stopped changing" but "is it the desktop we
-                // started on". A desktop that was visited can look still and be the wrong one.
-                if Snapshotter.samplesMatch(origin, sample, sameDesktop: true) {
-                    self.liveReady = true
-                    return
-                }
-            } else if let previous = self.lastSample, Snapshotter.samplesMatch(previous, sample) {
+            if let previous = self.lastSample, Snapshotter.samplesMatch(previous, sample) {
                 self.liveReady = true
                 return
             }
@@ -1007,223 +836,6 @@ final class TransitionController {
             && live.spaceIDs[live.currentIndex] == layout.spaceIDs[index]
     }
 
-    // MARK: - Capture of every space
-
-    /// macOS draws only the active space, so a space can be captured only while it is active.
-    /// This shows a frozen image of the screen, switches through the spaces we have no image of below it,
-    /// captures each one, and comes back. It takes about a second.
-    /// `again` also replaces the images we already have.
-    func captureAllSpaces(again: Bool = false) {
-        guard isEnabled, phase == .idle, !overlay.isVisible,
-              let layout = currentLayout(), layout.spaceIDs.count > 1
-        else { return }
-
-        if again {
-            forgetAllImages()
-        }
-        let origin = layout.currentIndex
-        let includeDock = AppSettings.shared.dockMovesWithSpace
-        // An image of the other kind (with the Dock, or without it) is as good as no image.
-        let unknown = layout.spaceIDs.indices.filter {
-            $0 != origin && imageIncludesDock(layout.spaceIDs[$0]) != includeDock
-        }
-        guard let lowest = unknown.min(), let highest = unknown.max() else { return }
-
-        // Go to the nearer end first, then to the other end, then back.
-        let low = min(lowest, origin)
-        let high = max(highest, origin)
-        let stops = origin - low <= high - origin ? [low, high, origin] : [high, low, origin]
-        var route: [Int] = []
-        var position = origin
-        for stop in stops {
-            while position != stop {
-                position += stop > position ? 1 : -1
-                route.append(position)
-            }
-        }
-
-        busy = true
-        log.notice("visit start: \(layout.spaceIDs.count) spaces, on index \(origin), route \(route, privacy: .public)")
-        recognizer.reset()
-        captureToken += 1
-        tourToken += 1
-        let token = tourToken
-        self.layout = layout
-        setBase(origin)
-        tourRoute = route
-        progress = 0
-        velocity = 0
-        phase = .touring
-
-        // The overlay covers the screen, so nothing may leave it there.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3 + 0.8 * Double(route.count)) { [weak self] in
-            guard let self, self.isTouring(token) else { return }
-            self.reset()
-        }
-
-        tourIncludesDock = includeDock
-        tourOriginSample = nil
-
-        /// Shows the cover, then starts the visit.
-        func begin(cover: Snapshot, loader: Overlay.Loader? = nil) {
-            presentCover(cover)
-            overlay.showLoader(loader)
-            if loader != nil {
-                // The icon comes back below the cover. Not at once: the cover must be on screen first.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                    self?.showMenuBarIcon?()
-                }
-            }
-            // The captures below need to know the overlay window, which is on screen only now.
-            snapshotter.refreshDisplays { [weak self] in
-                guard let self, self.isTouring(token) else { return }
-                // What the desktop below the cover looks like before the first switch.
-                self.snapshotter.sampleBelow(windowNumber: self.overlay.windowNumber, screen: layout.screen) { [weak self] sample in
-                    guard let self, self.isTouring(token) else { return }
-                    self.tourOriginSample = sample
-                    self.visitNextSpace(token)
-                }
-            }
-        }
-
-        snapshotter.capture(screen: layout.screen, includeDock: includeDock) { [weak self] snapshot in
-            guard let self, self.isTouring(token) else { return }
-            guard let snapshot else {
-                self.reset()
-                return
-            }
-            self.store(snapshot, for: layout.spaceIDs[origin])
-            // The image above is for the transitions, so it has the icon in it. The cover gets its own.
-            let loader = self.hideMenuBarIcon?(layout.screen)
-            if snapshot.includesDock, loader == nil {
-                begin(cover: snapshot)
-                return
-            }
-            // One more image, of the whole screen, for one of two reasons. The image for the transition has no
-            // Dock and no menu bar, and the cover must have them, because it is above everything. Or the cover
-            // gets a loader, and the image must not have the icon where the loader goes.
-            DispatchQueue.main.asyncAfter(deadline: .now() + (loader == nil ? 0 : Self.iconHideTime)) { [weak self] in
-                guard let self, self.isTouring(token) else { return }
-                self.snapshotter.capture(screen: layout.screen, includeDock: true) { [weak self] full in
-                    guard let self, self.isTouring(token) else { return }
-                    guard let full else {
-                        self.reset()
-                        return
-                    }
-                    begin(cover: full, loader: loader)
-                }
-            }
-        }
-    }
-
-    /// Shows a frozen image of the whole screen above everything, the Dock and the menu bar too.
-    ///
-    /// The Dock draws a space switch in its own layer, below the real Dock and above normal windows.
-    /// An overlay just below the Dock can be under that layer for one frame, and the space that is being
-    /// visited then shows through. Above everything, nothing can be on top of the cover.
-    private func presentCover(_ cover: Snapshot) {
-        guard let layout else { return }
-        overlay.ensureOnAllDesktops(layout.desktopIDs)
-        overlay.isBelowDock = false
-        overlay.style = .lightweight
-        overlay.roundsCorners = AppSettings.shared.roundedCorners
-        CATransaction.begin()
-        overlay.attach(to: layout.screen)
-        overlay.setCards { offset in offset == 0 ? .snapshot(cover) : .none }
-        overlay.render(progress: 0)
-        CATransaction.commit()
-        overlay.present()
-    }
-
-    private func isTouring(_ token: Int) -> Bool {
-        phase == .touring && token == tourToken
-    }
-
-    private func visitNextSpace(_ token: Int) {
-        guard let layout, !tourRoute.isEmpty else {
-            finishTour()
-            return
-        }
-        let index = tourRoute.removeFirst()
-        guard postSwitch(index > baseIndex ? 1 : -1) else {
-            finishTour()
-            return
-        }
-        // `postSwitch` moved `dockIndex` to the same space.
-        baseIndex = index
-        let spaceID = layout.spaceIDs[index]
-        let includesDock = tourIncludesDock
-        let needsCapture = imageIncludesDock(spaceID) != includesDock
-
-        // Never post the next swipe before the Dock has finished this one.
-        waitForDock(token, deadline: CACurrentMediaTime() + 1.0) { [weak self] in
-            guard let self else { return }
-            guard needsCapture else {
-                // Only on the way to another space. The Dock has finished this switch, and that is all
-                // the next one needs: a swipe posts its next switch on the same condition (`pumpDock`).
-                self.visitNextSpace(token)
-                return
-            }
-            // The space gets time to draw itself before the capture.
-            DispatchQueue.main.asyncAfter(deadline: .now() + Config.visitSettleTime) { [weak self] in
-                guard let self, self.isTouring(token) else { return }
-                let finish: (Snapshot?) -> Void = { [weak self] snapshot in
-                    guard let self, self.isTouring(token) else { return }
-                    log.notice("visit: index \(index) captured \(snapshot != nil), with the Dock \(includesDock)")
-                    if let snapshot {
-                        self.store(snapshot, for: spaceID)
-                    }
-                    self.visitNextSpace(token)
-                }
-                if includesDock {
-                    // Everything below the cover.
-                    self.snapshotter.captureBelow(windowNumber: self.overlay.windowNumber, screen: layout.screen, completion: finish)
-                } else {
-                    // Everything below the Dock. The cover is above the Dock, so it is not in the image.
-                    self.snapshotter.captureBelowDock(screen: layout.screen, completion: finish)
-                }
-            }
-        }
-    }
-
-    private func waitForDock(_ token: Int, deadline: CFTimeInterval, then: @escaping () -> Void) {
-        guard isTouring(token) else { return }
-        if dockHasLanded {
-            then()
-        } else if CACurrentMediaTime() > deadline {
-            // The Dock did not follow. Stop here and show where it really is.
-            log.error("visit: the Dock did not reach index \(self.baseIndex)")
-            finishTour()
-        } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
-                self?.waitForDock(token, deadline: deadline, then: then)
-            }
-        }
-    }
-
-    private func finishTour() {
-        tourRoute.removeAll()
-        tourToken += 1
-        guard let layout, overlay.isVisible else {
-            reset()
-            return
-        }
-        // Show the space the Dock is on, also when the visit stopped early.
-        if let live = Spaces.layout(for: layout.screen), live.spaceIDs == layout.spaceIDs {
-            setBase(live.currentIndex)
-        } else {
-            setBase(baseIndex)
-        }
-        log.notice("visit end: on index \(self.baseIndex), \(self.cacheOrder.count) spaces captured")
-        // The cover stays as it is, a picture of the desktop the visit started on.
-        didSwitch = true
-        stabilityStarted = false
-        liveReady = false
-        phase = .holding
-        phaseStart = CACurrentMediaTime()
-        startLink()
-    }
-
     // MARK: - Reset
 
     private func reset() {
@@ -1252,15 +864,9 @@ final class TransitionController {
         velocity = 0
         didSwitch = false
         pendingRelease = nil
-        keyPending = false
         dockPostTime = 0
         captureFinished = false
         captureFailed = false
-        tourRoute.removeAll()
-        tourToken += 1
-        // Only the end of a visit of all spaces uses this. A swipe must not wait for that desktop.
-        tourOriginSample = nil
-        showMenuBarIcon?()
         busy = false
     }
 
@@ -1295,9 +901,6 @@ final class TransitionController {
 
     /// Stops everything now, for example when the app is disabled in the middle of a swipe.
     private func abort() {
-        instantSwipeActive = false
-        instantPump?.invalidate()
-        instantPump = nil
         captureToken += 1
         recognizer.reset()
         reset()

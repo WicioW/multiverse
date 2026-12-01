@@ -4,15 +4,6 @@ import CoreGraphics
 enum Config {
     // MARK: Gesture
 
-    /// Transition progress for one full trackpad width of finger travel.
-    static let travelPerTrackpadWidth: CGFloat = 0.9
-    /// Release past this progress commits to the next space.
-    static let commitThreshold: CGFloat = 0.25
-    /// A release faster than this (progress per second) commits below the threshold,
-    /// or cancels above it when the flick goes backwards. Set to `.infinity` to disable.
-    static let flickVelocity: CGFloat = 1.5
-    /// A flick must travel at least this far to commit.
-    static let flickMinProgress: CGFloat = 0.03
     /// Finger travel (fraction of trackpad width) before the swipe direction is decided.
     static let directionSlop: CGFloat = 0.015
     /// Maximum travel past the first or last space.
@@ -43,39 +34,14 @@ enum Config {
 
     // MARK: Look
 
-    /// How much each screen shrinks during the transition (0.06 = 94% size).
-    static let scaleInset: CGFloat = 0.06
     /// Corner radius of each screen, used only when macOS does not report the radius of the display.
     static let fallbackCornerRadius: CGFloat = 12
     /// Space between two screens, in points. It does not change during the transition.
     static let gap: CGFloat = 28
-    /// Progress over which the screens ease down to their smallest size, and back up before landing.
-    /// 0.5 is the whole way to the middle (no hold at the smallest size). Lower values scale faster, then hold.
-    static let scaleDistance: CGFloat = 0.36
-    /// 0...1, darkening for a screen that is fully off-centre.
-    static let dimAmount: CGFloat = 0.3
 
-    // MARK: Hexagon
+    // MARK: Shadow
 
-    /// How far the eye is from the screen, in screen widths. Lower makes the turn look deeper.
-    static let hexPerspective: CGFloat = 2.0
-    /// How far the hexagon moves back during the turn, in screen widths, so its near edge stays on screen.
-    static let hexPushback: CGFloat = 0.2
-    /// 0...1, darkening of a side that is turned one full step away.
-    static let hexDim: CGFloat = 0.45
-
-    // MARK: Magnetic
-
-    /// How much a screen shrinks when it is one full step away from the middle (0.22 = 78% size).
-    static let magneticInset: CGFloat = 0.22
-
-    // MARK: Stack
-
-    /// How much a screen shrinks when another screen is fully on top of it (0.05 = 95% size).
-    static let stackInset: CGFloat = 0.05
-    /// 0...1, darkening of a screen that is fully covered.
-    static let stackDim: CGFloat = 0.4
-    /// 0...1, strength of the shadow of the screen that slides.
+    /// 0...1, strength of the shadow of the screen under the fingers in the row.
     static let stackShadow: CGFloat = 0.5
     /// Blur radius of that shadow, in points.
     static let stackShadowRadius: CGFloat = 40
@@ -92,7 +58,7 @@ enum Config {
     static let backdropDim: CGFloat = 0.3
 
     /// Transition progress for one full trackpad width in the Dock transition, before the sensitivity.
-    /// Higher than `travelPerTrackpadWidth`: the fingers move a pointer over a row of small screens.
+    /// High: the fingers move a pointer over a row of small screens.
     static let dockTravelPerTrackpadWidth: CGFloat = 3.5
     /// Size of a screen in the row, far from the fingers (0.15 = 15% of the display).
     static let dockSmallScale: CGFloat = 0.15
@@ -123,6 +89,4 @@ enum Config {
     /// An image is made full again when its space comes this near, one step before it can show.
     /// So this must be more than `Overlay.reach`.
     static let fullImageRadius = 7
-    /// Seconds a space gets to draw itself during that visit before it is captured.
-    static let visitSettleTime: Double = 0.35
 }

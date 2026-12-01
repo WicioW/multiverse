@@ -26,10 +26,8 @@ private final class Card {
 
     init() {
         container.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        // A side of the hexagon that is turned away must not show from behind.
-        container.isDoubleSided = false
         container.allowsEdgeAntialiasing = true
-        // For the Stack transition. The shadow is drawn from a path, so its cost does not depend on the image.
+        // For the screen under the fingers in the row. The shadow is drawn from a path, so its cost does not depend on the image.
         container.shadowColor = CGColor(gray: 0, alpha: 1)
         container.shadowOffset = .zero
         container.shadowRadius = Config.stackShadowRadius
@@ -134,17 +132,6 @@ final class Overlay {
     private var size = CGSize.zero
 
     private(set) var isVisible = false
-
-    /// Where the loader goes on the cover, in screen coordinates, and its colour.
-    struct Loader {
-        let frame: CGRect
-        let color: CGColor
-    }
-
-    private var loaderLayer: CALayer?
-
-    /// The transition to draw. Set it before `setCards`.
-    var style = TransitionStyle.lightweight
 
     /// True: each screen has the corner shape of the display. False: square corners. Set it before `attach(to:)`.
     var roundsCorners = true
@@ -296,66 +283,13 @@ final class Overlay {
         CATransaction.commit()
     }
 
-    /// Draws the transition. `progress` 0 shows the current space, +1 the next space, -1 the previous space.
-    /// In every style the picture at 0 is the current space at full size, so the hand-off to the live desktop is exact.
+    /// Draws the row. `progress` 0 shows the current space, +1 the next space, -1 the previous space.
+    /// At rest the picture at 0 is the current space at full size, so the hand-off to the live desktop is exact.
     func render(progress: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if style != .dock {
-            for label in labels { label.isHidden = true }
-        }
-        switch style {
-        case .hexagon: renderHexagon(progress)
-        case .stack: renderStack(progress)
-        case .magnetic: renderMagnetic(progress)
-        case .dock: renderDock(progress)
-        case .lightweight, .system, .instant: renderLightweight(progress)
-        }
+        renderDock(progress)
         CATransaction.commit()
-    }
-
-    /// The screens slide, a little smaller, with a constant gap.
-    private func renderLightweight(_ progress: CGFloat) {
-        let scale = TransitionMath.scale(progress: progress)
-        // The gap is constant. At rest the next screen is one gap past the edge of the display.
-        let spacing = size.width * scale + Config.gap
-
-        root.sublayerTransform = CATransform3DIdentity
-        for (index, card) in cards.enumerated() {
-            let offset = CGFloat(index - Self.reach) - progress
-            let layer = card.container
-            layer.isHidden = !card.isPresent || abs(offset) > 1.05
-            layer.opacity = 1
-            layer.zPosition = 0
-            layer.position = CGPoint(x: size.width / 2 + offset * spacing, y: size.height / 2)
-            layer.transform = CATransform3DMakeScale(scale, scale, 1)
-            card.setDim(TransitionMath.dim(offCentre: abs(offset)))
-            card.setShadow(0)
-        }
-    }
-
-    /// The screens slide in a row. Each one is full size only in the middle of the display: the one that
-    /// leaves shrinks as it goes, and the one that arrives grows into place.
-    private func renderMagnetic(_ progress: CGFloat) {
-        let gap = Config.gap / max(size.width, 1)
-
-        root.sublayerTransform = CATransform3DIdentity
-        for (index, card) in cards.enumerated() {
-            let offset = CGFloat(index - Self.reach) - progress
-            let layer = card.container
-            // One full step away, a screen is already off the display.
-            layer.isHidden = !card.isPresent || abs(offset) > 1.02
-            layer.opacity = 1
-            layer.zPosition = 0
-            layer.position = CGPoint(
-                x: size.width / 2 + TransitionMath.magneticPosition(offset: offset, gap: gap) * size.width,
-                y: size.height / 2
-            )
-            let scale = TransitionMath.magneticScale(offset: offset)
-            layer.transform = CATransform3DMakeScale(scale, scale, 1)
-            card.setDim(TransitionMath.dim(offCentre: abs(offset)))
-            card.setShadow(0)
-        }
     }
 
     /// For the Dock transition: 0 shows full-size screens side by side, 1 the row of small screens.
@@ -393,60 +327,6 @@ final class Overlay {
         }
     }
 
-    /// The screens are a pile of cards. The next one slides in from the right onto the pile, and the top
-    /// one slides off to the right. A screen on the pile does not move: it only gets a little smaller and
-    /// darker as another screen covers it.
-    private func renderStack(_ progress: CGFloat) {
-        root.sublayerTransform = CATransform3DIdentity
-        // The cards are in the layer tree in the order of the spaces, so a later space is always on top
-        // of an earlier one. That is the order of the pile.
-        for (index, card) in cards.enumerated() {
-            let offset = CGFloat(index - Self.reach) - progress
-            let layer = card.container
-            // More than one step off the display, or with a full card on top of the card on top of it.
-            layer.isHidden = !card.isPresent || offset > 1.02 || offset < -1
-            layer.opacity = 1
-            layer.zPosition = 0
-            layer.position = CGPoint(
-                x: size.width / 2 + TransitionMath.stackSlide(offset: offset) * size.width, y: size.height / 2
-            )
-            let scale = TransitionMath.stackScale(offset: offset)
-            layer.transform = CATransform3DMakeScale(scale, scale, 1)
-            card.setDim(TransitionMath.stackDim(offset: offset))
-            card.setShadow(TransitionMath.stackShadow(offset: offset))
-        }
-    }
-
-    /// The screens are the sides of a six-sided prism that turns on an upright axis behind the display.
-    private func renderHexagon(_ progress: CGFloat) {
-        let width = size.width
-        let apothem = TransitionMath.hexApothem * width
-        let pushback = TransitionMath.hexPushback(progress: progress) * width
-
-        // The eye is in front of the centre of the display. The perspective is part of the transform of
-        // each side, which is at the centre: as a transform of the root layer it would use the anchor
-        // point of that layer, and AppKit puts the anchor of a view's layer in a corner.
-        var perspective = CATransform3DIdentity
-        perspective.m34 = -1 / (Config.hexPerspective * width)
-        root.sublayerTransform = CATransform3DIdentity
-
-        for (index, card) in cards.enumerated() {
-            let offset = CGFloat(index - Self.reach) - progress
-            let layer = card.container
-            layer.isHidden = !card.isPresent || abs(offset) > 1.4
-            layer.opacity = 1
-            layer.zPosition = 0
-            layer.position = CGPoint(x: size.width / 2, y: size.height / 2)
-            // Out to the side of the prism, around the axis, then back to where the axis is.
-            var transform = CATransform3DMakeTranslation(0, 0, apothem)
-            transform = CATransform3DConcat(transform, CATransform3DMakeRotation(offset * TransitionMath.hexFaceAngle, 0, 1, 0))
-            transform = CATransform3DConcat(transform, CATransform3DMakeTranslation(0, 0, -apothem - pushback))
-            layer.transform = CATransform3DConcat(transform, perspective)
-            card.setDim(TransitionMath.hexDim(offset: offset))
-            card.setShadow(0)
-        }
-    }
-
     /// Sizes the window and the layers for a screen. Does not show the window.
     func attach(to screen: NSScreen) {
         panel.setFrame(screen.frame, display: false)
@@ -476,25 +356,8 @@ final class Overlay {
         isVisible = true
     }
 
-    /// Draws a loader above the screens, or removes it with `nil`. Call after `attach(to:)`.
-    /// It is for the cover of the visit of all spaces only: `hide()` removes it.
-    func showLoader(_ loader: Loader?) {
-        loaderLayer?.removeFromSuperlayer()
-        loaderLayer = nil
-        guard let loader, panel.frame.contains(loader.frame) else { return }
-        let layer = MenuBarIcon.loaderLayer(color: loader.color)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.position = CGPoint(x: loader.frame.midX - panel.frame.minX, y: loader.frame.midY - panel.frame.minY)
-        layer.zPosition = 10_000
-        root.addSublayer(layer)
-        CATransaction.commit()
-        loaderLayer = layer
-    }
-
     func hide() {
         panel.orderOut(nil)
-        showLoader(nil)
         // The alpha stays as it is. `present()` sets it, so a hidden window can never show at full alpha.
         isVisible = false
         // Release the screen-size images.
