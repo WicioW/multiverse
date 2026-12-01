@@ -31,10 +31,9 @@ if [ "$ACTUAL" != "$PINNED" ]; then
 fi
 
 rm -rf dist
-mkdir -p dist "$WORK/dmg"
-cp -R "$APP" "$WORK/dmg/"
-ln -s /Applications "$WORK/dmg/Applications"
-hdiutil create -volname Multiverse -srcfolder "$WORK/dmg" -ov -format UDZO "dist/Multiverse-$VERSION.dmg" >/dev/null
+mkdir -p dist
+# The window with the install steps. Finder lays it out: macOS asks once to let the terminal control Finder.
+scripts/make-dmg.sh "$APP" "dist/Multiverse-$VERSION.dmg" Multiverse
 # A name that never changes, for the download link in the README and for the updater.
 cp "dist/Multiverse-$VERSION.dmg" dist/Multiverse.dmg
 (cd dist && shasum -a 256 "Multiverse-$VERSION.dmg" > "Multiverse-$VERSION.dmg.sha256")
