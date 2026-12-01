@@ -205,6 +205,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let update = actionItem(updater.menuTitle, #selector(updateAction))
         update.isEnabled = !updater.isBusy
+        // A green arrow when a new version waits; a plain one for "Check for Updates…".
+        if updater.available != nil {
+            update.image = Self.symbol("arrow.down.circle.fill", color: .systemGreen)
+        } else {
+            update.image = Self.symbol("arrow.triangle.2.circlepath", color: nil)
+        }
         menu.addItem(update)
         menu.addItem(.separator())
 
@@ -250,10 +256,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("Support on Ko-fi…", #selector(openSupport)))
+        let support = actionItem("Support on Ko-fi…", #selector(openSupport))
+        support.image = Self.symbol("cup.and.saucer.fill", color: nil)
+        menu.addItem(support)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         menu.addItem(infoItem("Multiverse \(version)"))
         menu.addItem(NSMenuItem(title: "Quit Multiverse", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    /// An SF Symbol for a menu item. With `color` it keeps that color; without, it follows the menu text.
+    private static func symbol(_ name: String, color: NSColor?) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        guard let color else { return image }
+        return image?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [color]))
     }
 
     private func actionItem(_ title: String, _ action: Selector) -> NSMenuItem {
