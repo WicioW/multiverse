@@ -12,9 +12,7 @@ final class SwipeRecognizer {
     /// The touch ended, or became something else, before a horizontal drag started.
     var onDisarm: (() -> Void)?
     var onBegin: (() -> Void)?
-    /// The fingers rested for `holdDelay` before moving. Called just before `onBegin`.
-    var onHold: (() -> Void)?
-    /// Seconds of rest that start a drag with `onHold`. Nil: a rest does nothing.
+    /// Seconds of rest that start a drag. Nil: a rest does nothing.
     var holdDelay: Double?
     /// True: a drag that moves before the hold is not ours. It is ignored until the fingers lift.
     var requiresHold = false
@@ -97,7 +95,6 @@ final class SwipeRecognizer {
                 origin = centroid.x
                 lastDX = 0
                 history = [(frame.timestamp, 0)]
-                if held { onHold?() }
                 onBegin?()
             } else if abs(dy) >= Config.directionSlop {
                 state = .ignored
