@@ -270,7 +270,7 @@ final class TransitionController {
 
     /// Joystick mode, every frame while dragging: moves the row by the speed the fingers ask for.
     private func stepJoystick(_ delta: CGFloat) {
-        let distance = abs(stickOffset) - Config.joystickDeadZone
+        let distance = abs(stickOffset) - CGFloat(AppSettings.shared.deadZone)
         guard distance > 0, pendingRelease == nil else { return }
         let t = min(distance / Config.joystickFullTravel, 1)
         // Slow near the center for precise stops, fast far out.

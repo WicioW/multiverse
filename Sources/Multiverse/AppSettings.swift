@@ -12,6 +12,8 @@ final class AppSettings: ObservableObject {
     static let sensitivityRange: ClosedRange<Double> = 0.3...2
     /// Seconds three fingers must rest before the row appears.
     static let holdDelayRange: ClosedRange<Double> = 0.15...1
+    /// The joystick's dead zone, as a part of the trackpad width on each side of the center.
+    static let deadZoneRange: ClosedRange<Double> = 0.01...0.15
 
     private static let speedKey = "speed"
     private static let sensitivityKey = "sensitivity"
@@ -20,11 +22,18 @@ final class AppSettings: ObservableObject {
     private static let holdDelayKey = "holdDelay"
     private static let joystickKey = "joystick"
     private static let indicatorKey = "joystickIndicator"
+    private static let deadZoneKey = "joystickDeadZone"
     private let defaults = UserDefaults.standard
 
     /// Seconds three fingers must rest before the row appears.
     @Published var holdDelay: Double {
         didSet { defaults.set(holdDelay, forKey: Self.holdDelayKey) }
+    }
+
+    /// The joystick's dead zone: how far the fingers can be from the center, as a part of the trackpad
+    /// width, before the row starts to move.
+    @Published var deadZone: Double {
+        didSet { defaults.set(deadZone, forKey: Self.deadZoneKey) }
     }
 
     /// False: the row follows the fingers (drag). True: the distance of the fingers from where the hold
@@ -67,6 +76,9 @@ final class AppSettings: ObservableObject {
 
         joystick = defaults.bool(forKey: Self.joystickKey)
         joystickIndicator = defaults.string(forKey: Self.indicatorKey).flatMap(JoystickIndicatorStyle.init(rawValue:)) ?? .track
+        let storedDeadZone = defaults.double(forKey: Self.deadZoneKey)
+        deadZone = storedDeadZone > 0
+            ? min(max(storedDeadZone, Self.deadZoneRange.lowerBound), Self.deadZoneRange.upperBound) : Double(Config.joystickDeadZone)
         let storedHold = defaults.double(forKey: Self.holdDelayKey)
         holdDelay = storedHold > 0
             ? min(max(storedHold, Self.holdDelayRange.lowerBound), Self.holdDelayRange.upperBound) : Config.holdDelay

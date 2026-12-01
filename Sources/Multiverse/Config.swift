@@ -50,7 +50,7 @@ enum Config {
 
     /// Joystick mode: no movement while the fingers are this close to where the hold ended, in trackpad
     /// widths, so a resting hand does not drift the row.
-    static let joystickDeadZone: CGFloat = 0.03
+    static let joystickDeadZone: CGFloat = 0.03  // the default; Settings can change it
     /// Joystick mode: the fingers this far past the dead zone, in trackpad widths, give the full speed.
     static let joystickFullTravel: CGFloat = 0.3
     /// Joystick mode: the full speed of the row, in Spaces per second, at "Row speed" 1.

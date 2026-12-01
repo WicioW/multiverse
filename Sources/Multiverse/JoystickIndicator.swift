@@ -35,13 +35,13 @@ struct JoystickState {
 
     /// -1...1: how far the fingers are along the track, past the dead zone or not.
     var position: CGFloat {
-        let reach = Config.joystickDeadZone + Config.joystickFullTravel
+        let reach = CGFloat(AppSettings.shared.deadZone) + Config.joystickFullTravel
         return min(max(offset / reach, -1), 1)
     }
 
     /// -1...1, signed: the speed of the row against its full speed. 0 inside the dead zone.
     var speed: CGFloat {
-        let distance = abs(offset) - Config.joystickDeadZone
+        let distance = abs(offset) - CGFloat(AppSettings.shared.deadZone)
         guard distance > 0 else { return 0 }
         let t = min(distance / Config.joystickFullTravel, 1)
         return (offset > 0 ? 1 : -1) * t * sqrt(t)
@@ -126,7 +126,7 @@ enum JoystickIndicator {
     /// The fingers on a track, the same in every style that has one: the dead zone as a lighter patch, a
     /// ring at the center, a bar for the speed, and the fingers' dot.
     private static func fingers(_ s: JoystickState, _ ctx: CGContext, _ c: CGPoint, half: CGFloat) {
-        let dead = Config.joystickDeadZone / (Config.joystickDeadZone + Config.joystickFullTravel) * half
+        let dead = CGFloat(AppSettings.shared.deadZone) / (CGFloat(AppSettings.shared.deadZone) + Config.joystickFullTravel) * half
         bar(ctx, from: c.x - dead, to: c.x + dead, y: c.y, height: 6, CGColor(gray: 1, alpha: 0.12))
         let x = c.x + s.position * half
         let moving = s.speed != 0

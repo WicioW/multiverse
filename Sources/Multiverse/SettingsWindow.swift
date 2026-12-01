@@ -47,6 +47,12 @@ private struct SettingsView: View {
                         ? String(format: "up to %.1f Spaces per second", Config.joystickMaxSpeed * settings.sensitivity)
                         : String(format: "%.1f Spaces per swipe", Config.dockTravelPerTrackpadWidth * settings.sensitivity)
                 )
+                if settings.joystick {
+                    LabeledSlider(
+                        title: "Dead zone", value: $settings.deadZone, range: AppSettings.deadZoneRange,
+                        text: String(format: "%.0f%% of the trackpad width", settings.deadZone * 100)
+                    )
+                }
             }
 
             if settings.joystick {

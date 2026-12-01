@@ -72,6 +72,8 @@ build is untested.
 - **Hold before the row appears** (0.15–1 s, 0.3 s by default) and **Row speed** (with Drag, how many
   Spaces one swipe across the trackpad passes, about 1 to 7; with Joystick, up to about 2 to 12 Spaces
   per second).
+- **Dead zone** (Joystick only): how far your fingers can move from the middle before the row starts
+  to move, 1–15% of the trackpad width (3% by default, about 4–5 mm).
 - **Joystick indicator**: what shows under the row in joystick mode, where your fingers are against the
   middle and which Space you are on: **Track** (dots), **Black hole** (planets on an orbit), **Map of
   Spaces** (small screens) or **Warp** (planets passing through a ring).
