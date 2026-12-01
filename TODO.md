@@ -40,6 +40,15 @@ Code: `TransitionController.change(_:)` sets `progress` from the finger travel. 
 offset kept in `change` and the motion applied in `tick` (it runs every frame while dragging), with the
 same crossing and `retarget` logic that moves `baseIndex`.
 
+## 0d. Ko-fi in the install window
+
+Requested 2026-12-01: show the Ko-fi support link (https://ko-fi.com/wiciow) in the DMG window.
+The background (`scripts/dmg-background.swift`) is a picture, so text there cannot be clicked. Options:
+- a short line in the footer, next to the GitHub address: "Support: ko-fi.com/wiciow";
+- a clickable `Support on Ko-fi.webloc` file in the window (placed by `scripts/make-dmg.sh`, with an
+  icon), so a double click opens the page. It must not draw the eye away from the drag to Applications.
+Also add the link to the release notes in `scripts/release.sh`.
+
 ## 1. After a restart every thumbnail is only the wallpaper (fixed 2026-12-01: `WindowComposer`)
 
 Reported 2026-11-30: after Multiverse starts again, a held three-finger swipe shows a row of empty
