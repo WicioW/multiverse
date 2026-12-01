@@ -59,8 +59,9 @@ build is untested.
    ```bash
    xattr -dr com.apple.quarantine /Applications/Multiverse.app
    ```
-3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)), then choose
-   **Relaunch Multiverse** from its menu bar icon.
+3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)): first
+   **Screen & System Audio Recording**, then **Device Control and Data Access** (called Accessibility
+   before macOS 27). Multiverse restarts by itself when it gets the second one, and then both work.
 
 Two sliders in the menu set the gesture: **Hold before the row appears** (0.15–1 s, 0.3 s by default)
 and **Row speed** (how many Spaces one swipe across the trackpad passes, about 1 to 7). The menu also
@@ -73,7 +74,7 @@ installs without that click, and an update keeps your permissions.
 
 | Permission | Why |
 |---|---|
-| **Accessibility** | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to tell the Dock to switch to the Space you picked |
+| **Device Control and Data Access** (Accessibility before macOS 27) | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to tell the Dock to switch to the Space you picked |
 | **Screen & System Audio Recording** | To take the pictures of your Spaces that the row shows. Only the screen is captured, never audio |
 
 Without both, Multiverse does nothing and the normal swipe works as before.

@@ -118,8 +118,8 @@ func render(scale: CGFloat, to path: String) {
     let steps: [(String, String)] = [
         ("Drag Multiverse to Applications and open it.", ""),
         ("macOS can't verify the app: click Done, then go to", "System Settings → Privacy & Security, scroll down, Open Anyway."),
-        ("Allow both in System Settings → Privacy & Security:", "Accessibility and Screen & System Audio Recording → Multiverse on."),
-        ("Choose Relaunch Multiverse in its menu bar icon.", "Then hold three fingers on the trackpad, and slide."),
+        ("In System Settings → Privacy & Security turn Multiverse on in", "Screen & System Audio Recording, then Device Control and Data Access."),
+        ("Multiverse restarts by itself.", "Then hold three fingers on the trackpad, and slide."),
     ]
     var line: CGFloat = 266
     for (n, step) in steps.enumerated() {
