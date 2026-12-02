@@ -444,8 +444,8 @@ final class TransitionController {
             log.notice("the list of spaces changed during a gesture, no switch")
             return false
         }
-        if overlay.ensureOnAllDesktops(layout.desktopIDs) {
-            log.notice("replaced the overlay window at the switch: it was not on every desktop")
+        if overlay.ensureOnAllSpaces(layout.spaceIDs) {
+            log.notice("replaced the overlay window at the switch: it was not on every Space")
         }
         guard ds_post_switch(target > 0 ? DSDirectionRight : DSDirectionLeft) else { return false }
         dockIndex += target
@@ -654,8 +654,8 @@ final class TransitionController {
 
     private func present() {
         guard let layout else { return }
-        if overlay.ensureOnAllDesktops(layout.desktopIDs) {
-            log.notice("replaced the overlay window before it was shown: it was not on every desktop")
+        if overlay.ensureOnAllSpaces(layout.spaceIDs) {
+            log.notice("replaced the overlay window before it was shown: it was not on every Space")
         }
         overlay.isBelowDock = overlayIsBelowDock
         overlay.roundsCorners = AppSettings.shared.roundedCorners

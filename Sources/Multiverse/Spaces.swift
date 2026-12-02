@@ -5,8 +5,6 @@ struct SpaceLayout {
     let displayUUID: String
     let spaceIDs: [UInt64]
     var currentIndex: Int
-    /// Normal desktops, without the spaces of full-screen apps.
-    let desktopIDs: [UInt64]
     let screen: NSScreen
 
     var displayID: CGDirectDisplayID { screen.displayID }
@@ -105,16 +103,10 @@ enum Spaces {
               let index = ids.firstIndex(of: current)
         else { return nil }
 
-        let desktops = spaces.compactMap { space -> UInt64? in
-            guard (space["type"] as? NSNumber)?.intValue == 0 else { return nil }
-            return (space["id64"] as? NSNumber)?.uint64Value
-        }
-
         return SpaceLayout(
             displayUUID: (entry["Display Identifier"] as? String) ?? uuid ?? "Main",
             spaceIDs: ids,
             currentIndex: index,
-            desktopIDs: desktops,
             screen: screen
         )
     }

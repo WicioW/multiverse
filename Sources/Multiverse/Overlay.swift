@@ -247,15 +247,15 @@ final class Overlay {
         return panel
     }
 
-    /// The window must be on every desktop: the Dock switches below it, and a window that is on one
-    /// desktop only disappears at that moment. macOS takes a window out of "all desktops" when a desktop
-    /// is removed. A new window is on all of them again, so this replaces the window when one is missing.
-    /// Returns true when it replaced the window.
+    /// The window must be on every Space, full-screen apps' Spaces too: the Dock switches below it, and a
+    /// window that is on one Space only disappears at that moment. macOS takes a window out of "all Spaces"
+    /// when a Space is removed (it stays on the desktops only, or on one). A new window is on all of them
+    /// again, so this replaces the window when one is missing. Returns true when it replaced the window.
     @discardableResult
-    func ensureOnAllDesktops(_ desktopIDs: [UInt64]) -> Bool {
+    func ensureOnAllSpaces(_ spaceIDs: [UInt64]) -> Bool {
         let current = Spaces.spaces(ofWindow: panel.windowNumber)
         // Empty means the window was never on screen, and then there is nothing to repair.
-        guard !current.isEmpty, !Set(current).isSuperset(of: desktopIDs) else { return false }
+        guard !current.isEmpty, !Set(current).isSuperset(of: spaceIDs) else { return false }
 
         let old = panel
         let fresh = Self.makePanel()
