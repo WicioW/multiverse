@@ -274,7 +274,7 @@ final class TransitionController {
         guard distance > 0, pendingRelease == nil else { return }
         let t = min(distance / Config.joystickFullTravel, 1)
         // Slow near the center for precise stops, fast far out.
-        let speed = Config.joystickMaxSpeed * CGFloat(AppSettings.shared.sensitivity) * t * sqrt(t)
+        let speed = Config.joystickMaxSpeed * CGFloat(AppSettings.shared.joystickSensitivity) * t * sqrt(t)
         stickTravel += (stickOffset > 0 ? speed : -speed) * delta
         move(to: dragOrigin + stickTravel)
         // At the first or last Space the row stops: do not build up travel that must be undone first.

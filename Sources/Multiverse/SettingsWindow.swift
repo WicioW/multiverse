@@ -44,7 +44,7 @@ private struct SettingsView: View {
                 LabeledSlider(
                     title: "Row speed", value: $settings.sensitivity, range: AppSettings.sensitivityRange,
                     text: settings.joystick
-                        ? String(format: "up to %.1f Spaces per second", Config.joystickMaxSpeed * settings.sensitivity)
+                        ? String(format: "up to %.1f Spaces per second", Config.joystickMaxSpeed * settings.joystickSensitivity)
                         : String(format: "%.1f Spaces per swipe", Config.dockTravelPerTrackpadWidth * settings.sensitivity)
                 )
                 if settings.joystick {
