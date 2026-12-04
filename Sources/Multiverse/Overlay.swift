@@ -132,6 +132,8 @@ final class Overlay {
     private var size = CGSize.zero
 
     private(set) var isVisible = false
+    /// A window that was never ordered front is on no Space yet, and that needs no repair.
+    private var panelWasShown = false
 
     /// True: each screen has the corner shape of the display. False: square corners. Set it before `attach(to:)`.
     var roundsCorners = true
@@ -254,8 +256,8 @@ final class Overlay {
     @discardableResult
     func ensureOnAllSpaces(_ spaceIDs: [UInt64]) -> Bool {
         let current = Spaces.spaces(ofWindow: panel.windowNumber)
-        // Empty means the window was never on screen, and then there is nothing to repair.
-        guard !current.isEmpty, !Set(current).isSuperset(of: spaceIDs) else { return false }
+        // A shown window can also end up on no Space at all (seen after the Mac woke from sleep).
+        guard panelWasShown, !Set(current).isSuperset(of: spaceIDs) else { return false }
 
         let old = panel
         let fresh = Self.makePanel()
@@ -266,6 +268,7 @@ final class Overlay {
         fresh.level = old.level
         fresh.alphaValue = old.alphaValue
         panel = fresh
+        panelWasShown = isVisible
         if isVisible {
             CATransaction.flush()
             fresh.orderFrontRegardless()
@@ -379,6 +382,7 @@ final class Overlay {
         panel.orderFrontRegardless()
         presentedAt = CACurrentMediaTime()
         isVisible = true
+        panelWasShown = true
     }
 
     func hide() {
