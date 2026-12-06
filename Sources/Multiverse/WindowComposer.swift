@@ -22,6 +22,7 @@ enum WindowComposer {
     private struct Item {
         let number: UInt32
         let frame: CGRect // global, top-left origin, in points
+        let owner: String
     }
 
     /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
@@ -55,13 +56,13 @@ enum WindowComposer {
                       frame.width >= 40, frame.height >= 40, frame.intersects(display)
                 else { continue }
                 for space in Spaces.spaces(ofWindow: Int(number)) where spaceIDs.contains(space) {
-                    bySpace[space, default: []].append(Item(number: number, frame: frame))
+                    bySpace[space, default: []].append(Item(number: number, frame: frame, owner: window[kCGWindowOwnerName as String] as? String ?? "?"))
                 }
             }
 
             var result: [UInt64: Snapshot] = [:]
             var captured = 0
-            var missed = 0
+            var missed: [String] = []
             for space in spaceIDs {
                 guard let context = CGContext(
                     data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
@@ -82,7 +83,7 @@ enum WindowComposer {
                     guard let image = windowListImage?(.null, includingWindow, item.number, ignoreFraming | nominalResolution)?
                         .takeRetainedValue(), image.width > 1
                     else {
-                        missed += 1
+                        missed.append(item.owner)
                         continue
                     }
                     captured += 1
@@ -113,7 +114,8 @@ enum WindowComposer {
             }
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
             DispatchQueue.main.async {
-                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed) not captured) in \(ms) ms")
+                let names = missed.isEmpty ? "" : ": " + missed.joined(separator: ", ")
+                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms")
                 completion(result)
             }
         }
