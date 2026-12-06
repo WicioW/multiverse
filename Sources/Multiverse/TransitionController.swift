@@ -402,6 +402,9 @@ final class TransitionController {
             followDock(readDock: true)
             return
         }
+        // Each Dock switch shows the live screen for one frame, whatever the overlay's level. Once the chosen
+        // screen is full size that frame looks like the picture; in the row it shows as a flash.
+        if overlay.isVisible, overlay.spread > 0 { return }
         if !postSwitch(baseIndex > dockIndex ? 1 : -1) {
             followDock(readDock: false)
         }
@@ -447,8 +450,16 @@ final class TransitionController {
         if overlay.ensureOnAllSpaces(layout.spaceIDs) {
             log.notice("replaced the overlay window at the switch: it was not on every Space")
         }
-        guard ds_post_switch(target > 0 ? DSDirectionRight : DSDirectionLeft) else { return false }
-        dockIndex += target
+        // Below the overlay, switch with no Dock: each Dock switch leaves out the overlay for one frame and
+        // shows the old space, which flashes. This goes straight to the chosen space.
+        if overlay.isVisible, Spaces.canSwitchWithoutDock, live.spaceIDs.indices.contains(live.currentIndex),
+           Spaces.switchWithoutDock(display: live.displayUUID, from: live.spaceIDs[live.currentIndex], to: layout.spaceIDs[baseIndex]) {
+            log.notice("switched with no Dock from index \(live.currentIndex) to \(self.baseIndex)")
+            dockIndex = baseIndex
+        } else {
+            guard ds_post_switch(target > 0 ? DSDirectionRight : DSDirectionLeft) else { return false }
+            dockIndex += target
+        }
         dockPostTime = CACurrentMediaTime()
         lastSwitch = (layout.displayUUID, layout.spaceIDs, dockIndex, dockPostTime)
         return true

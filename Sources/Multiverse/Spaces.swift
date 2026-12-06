@@ -1,4 +1,5 @@
 import AppKit
+import MachO
 
 /// The ordered spaces of one display.
 struct SpaceLayout {
@@ -39,6 +40,97 @@ enum Spaces {
         guard let pointer = dlsym(rtldDefault, "CGSCopySpacesForWindows") else { return nil }
         return unsafeBitCast(pointer, to: CopySpacesForWindowsFn.self)
     }()
+
+    // MARK: - Switch without the Dock
+
+    private typealias PerformFn = @convention(c) (AnyObject) -> Void
+    private typealias AllocFn = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>
+    private typealias InitSpacesFn = @convention(c) (AnyObject, Selector, NSArray) -> Unmanaged<AnyObject>?
+    private typealias InitCurrentFn = @convention(c) (AnyObject, Selector, NSString, UInt64) -> Unmanaged<AnyObject>?
+
+    private static let skyLightPath = "/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight"
+
+    /// The function the Dock's bridge uses to send a space operation to WindowServer. It is in SkyLight's symbol
+    /// table but not exported, so dlsym cannot find it.
+    private static let performBridged: PerformFn? = {
+        dlopen(skyLightPath, RTLD_NOW)
+        // Without WindowManagement the bridge has no manager and drops every operation without an error.
+        dlopen("/System/Library/PrivateFrameworks/WindowManagement.framework/Versions/A/WindowManagement", RTLD_NOW)
+        guard NSClassFromString("WMClientWindowManager") != nil,
+              let pointer = localSymbol("__ZL54SLSPerformAsynchronousBridgedWindowManagementOperationP47SLSAsynchronousBridgedWindowManagementOperation")
+        else { return nil }
+        return unsafeBitCast(pointer, to: PerformFn.self)
+    }()
+
+    private static func localSymbol(_ name: String) -> UnsafeRawPointer? {
+        for i in 0..<_dyld_image_count() {
+            guard let imageName = _dyld_get_image_name(i), String(cString: imageName) == skyLightPath,
+                  let header = _dyld_get_image_header(i)
+            else { continue }
+            let slide = _dyld_get_image_vmaddr_slide(i)
+            var linkedit: UnsafePointer<segment_command_64>?
+            var symtab: UnsafePointer<symtab_command>?
+            var command = UnsafeRawPointer(header).advanced(by: MemoryLayout<mach_header_64>.size)
+            for _ in 0..<header.pointee.ncmds {
+                let load = command.assumingMemoryBound(to: load_command.self).pointee
+                if load.cmd == LC_SEGMENT_64 {
+                    let segment = command.assumingMemoryBound(to: segment_command_64.self)
+                    if withUnsafeBytes(of: segment.pointee.segname, { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }) == SEG_LINKEDIT {
+                        linkedit = segment
+                    }
+                } else if load.cmd == LC_SYMTAB {
+                    symtab = command.assumingMemoryBound(to: symtab_command.self)
+                }
+                command = command.advanced(by: Int(load.cmdsize))
+            }
+            guard let linkedit, let symtab else { return nil }
+            let base = UInt(bitPattern: slide) &+ UInt(linkedit.pointee.vmaddr) &- UInt(linkedit.pointee.fileoff)
+            guard let symbols = UnsafePointer<nlist_64>(bitPattern: base &+ UInt(symtab.pointee.symoff)),
+                  let strings = UnsafePointer<CChar>(bitPattern: base &+ UInt(symtab.pointee.stroff))
+            else { return nil }
+            for index in 0..<Int(symtab.pointee.nsyms) {
+                let symbol = symbols[index]
+                guard symbol.n_value != 0, strcmp(strings + Int(symbol.n_un.n_strx), name) == 0 else { continue }
+                return UnsafeRawPointer(bitPattern: UInt(symbol.n_value) &+ UInt(bitPattern: slide))
+            }
+            return nil
+        }
+        return nil
+    }
+
+    private static func operation(_ className: String) -> (AnyClass, AnyObject)? {
+        let alloc = NSSelectorFromString("alloc")
+        guard let cls = NSClassFromString(className), let method = class_getClassMethod(cls, alloc) else { return nil }
+        // `init` takes over this reference.
+        let object = unsafeBitCast(method_getImplementation(method), to: AllocFn.self)(cls, alloc).takeUnretainedValue()
+        return (cls, object)
+    }
+
+    private static func spacesOperation(_ className: String, _ spaces: [UInt64]) -> AnyObject? {
+        let selector = NSSelectorFromString("initWithSpaces:")
+        guard let (cls, object) = operation(className), let imp = class_getMethodImplementation(cls, selector) else { return nil }
+        return unsafeBitCast(imp, to: InitSpacesFn.self)(object, selector, spaces.map { NSNumber(value: $0) } as NSArray)?.takeRetainedValue()
+    }
+
+    static var canSwitchWithoutDock: Bool { performBridged != nil }
+
+    /// Makes `to` the current space of a display at once, with no Dock and no slide, in the order the Dock uses:
+    /// show the new space, make it current, hide the old one.
+    static func switchWithoutDock(display: String, from: UInt64, to: UInt64) -> Bool {
+        guard let performBridged,
+              let show = spacesOperation("SLSBridgedShowSpacesOperation", [to]),
+              let hide = spacesOperation("SLSBridgedHideSpacesOperation", [from])
+        else { return false }
+        let selector = NSSelectorFromString("initWithDisplayIdentifier:spaceID:")
+        guard let (cls, object) = operation("SLSBridgedManagedDisplaySetCurrentSpaceOperation"),
+              let imp = class_getMethodImplementation(cls, selector),
+              let setCurrent = unsafeBitCast(imp, to: InitCurrentFn.self)(object, selector, display as NSString, to)?.takeRetainedValue()
+        else { return false }
+        performBridged(show)
+        performBridged(setCurrent)
+        performBridged(hide)
+        return true
+    }
 
     /// The spaces a window is on. Empty when unknown, or when the window was never on screen.
     static func spaces(ofWindow windowNumber: Int) -> [UInt64] {
