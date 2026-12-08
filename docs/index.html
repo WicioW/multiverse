@@ -90,6 +90,10 @@ nav .links a:hover { color: var(--text); }
   cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .stage:active { cursor: grabbing; }
 .hint { margin-top: 16px; }
+.call { margin-top: 40px; }
+#try .stage { margin-top: 16px; }
+.finger { display: inline-block; animation: nudge 1.6s var(--ease) infinite; }
+@keyframes nudge { 0%, 100% { transform: none; } 50% { transform: translateY(6px); } }
 
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 48px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
@@ -123,6 +127,7 @@ footer p { margin-top: 24px; text-align: center; }
   html { scroll-behavior: auto; }
   .reveal { transform: none; transition: opacity 300ms var(--ease); }
   .tagline span { opacity: 1; transition: none; }
+  .finger { animation: none; }
 }
 @media (max-width: 760px) {
   .heading-1 { font-size: 36px; line-height: 40px; }
@@ -156,7 +161,6 @@ footer p { margin-top: 24px; text-align: center; }
   <p class="lead body-3">Hold three fingers on the trackpad, and all your Spaces line up in a row. Slide to the one you want, lift, and you are there. A free menu bar app for macOS 14 or later.</p>
   <div class="cta"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download for Mac</a></div>
   <p class="proof caption-2 muted">Free. Source on GitHub. Your normal swipe stays as it is.</p>
-  <img class="shot" src="readme/hero.png" width="880" height="680" alt="A row of macOS desktops over a blurred desktop. The one under three fingers on the trackpad is large and labeled Music; its neighbors are smaller and darker">
 </header>
 
 <section class="tagline wrap center" aria-label="Why">
@@ -167,6 +171,7 @@ footer p { margin-top: 24px; text-align: center; }
   <div class="center">
     <h2 class="heading-3">Press, hold, and drag</h2>
     <p class="lead body-3">This box runs the app's own layout in your browser. Press and hold for a moment until the ring fills, then drag sideways and let go on the desktop you want.</p>
+    <p class="call heading-6" aria-hidden="true">Click it! <span class="finger">👇</span></p>
   </div>
   <canvas class="stage" id="stage" role="img" aria-label="A desktop that fans out into a row of eight desktops when you press and hold. Dragging moves the row; the desktop under the pointer grows, and letting go opens it full size"></canvas>
   <p class="hint caption-2 muted center" id="hint">On the Mac you do the same with three fingers on the trackpad.</p>
