@@ -1,14 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// The settings window: how the row moves after the hold, the joystick indicator, and the two sliders.
+/// The settings window: how the row moves after the hold, the sliders, and the indicator under the row.
 /// Every change applies at once (AppSettings saves it), so there is no OK button.
 final class SettingsWindowController {
     private var window: NSWindow?
+    /// Starts the step-by-step guide again.
+    var showGuide: () -> Void = {}
 
     func show() {
         if window == nil {
-            let hosting = NSHostingController(rootView: SettingsView(settings: AppSettings.shared))
+            let hosting = NSHostingController(rootView: SettingsView(settings: AppSettings.shared, showGuide: { [weak self] in self?.showGuide() }))
             let window = NSWindow(contentViewController: hosting)
             window.title = "Multiverse Settings"
             window.styleMask = [.titled, .closable]
@@ -20,20 +22,49 @@ final class SettingsWindowController {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
+
+    /// The view the guide's arrows point into, with the frames `GuideAnchors` holds.
+    var contentView: NSView? { window?.contentView }
+}
+
+/// The parts of the settings the guide points at.
+enum GuideAnchor: Hashable {
+    case gestureType, speed, indicator
+}
+
+/// Where each `GuideAnchor` is in the settings window, in its content view's coordinates (top left origin).
+final class GuideAnchors {
+    static let shared = GuideAnchors()
+    var frames: [GuideAnchor: CGRect] = [:]
+}
+
+extension View {
+    /// Records this view's frame for the guide.
+    func guideAnchor(_ anchor: GuideAnchor) -> some View {
+        background(GeometryReader { geometry in
+            let frame = geometry.frame(in: .named(SettingsView.space))
+            Color.clear
+                .onAppear { GuideAnchors.shared.frames[anchor] = frame }
+                .onChange(of: frame) { _, new in GuideAnchors.shared.frames[anchor] = new }
+        })
+    }
 }
 
 private struct SettingsView: View {
+    static let space = "settings"
     @ObservedObject var settings: AppSettings
+    let showGuide: () -> Void
 
     var body: some View {
         Form {
-            Section("After the hold") {
-                Picker("Mode", selection: $settings.joystick) {
-                    Text("Drag: the row follows your fingers").tag(false)
-                    Text("Joystick: hold your fingers to the side to keep the row moving").tag(true)
+            Section("Gesture type") {
+                HStack(spacing: 12) {
+                    ModeChoice(title: "Drag", text: "The row follows your fingers.", joystick: false,
+                               isSelected: !settings.joystick) { settings.joystick = false }
+                    ModeChoice(title: "Joystick", text: "Hold your fingers to one side and the row keeps moving.", joystick: true,
+                               isSelected: settings.joystick) { settings.joystick = true }
                 }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
+                .guideAnchor(.gestureType)
             }
 
             Section("Gesture") {
@@ -47,6 +78,7 @@ private struct SettingsView: View {
                         ? String(format: "up to %.1f Spaces per second", Config.joystickMaxSpeed * settings.joystickSensitivity)
                         : String(format: "%.1f Spaces per swipe", Config.dockTravelPerTrackpadWidth * settings.sensitivity)
                 )
+                .guideAnchor(.speed)
                 if settings.joystick {
                     LabeledSlider(
                         title: "Dead zone", value: $settings.deadZone, range: AppSettings.deadZoneRange,
@@ -55,21 +87,35 @@ private struct SettingsView: View {
                 }
             }
 
-            if settings.joystick {
-                Section("Joystick indicator") {
-                    Text("Under the row, it shows where your fingers are against the point where the hold ended: "
-                        + "inside the middle the row stands still, further out it moves faster.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            Section("Indicator") {
+                Toggle("Show the indicator under the row", isOn: $settings.showIndicator)
+                    .guideAnchor(.indicator)
+                Text(settings.joystick
+                    ? "It shows the Space you are on, and where your fingers are against the point where the hold ended: "
+                        + "inside the middle the row stands still, further out it moves faster."
+                    : "It shows the Space you are on among all your Spaces.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if settings.showIndicator {
                     ForEach(JoystickIndicatorStyle.allCases) { style in
-                        IndicatorChoice(style: style, isSelected: settings.joystickIndicator == style) {
+                        IndicatorChoice(style: style, fingers: settings.joystick, isSelected: settings.joystickIndicator == style) {
                             settings.joystickIndicator = style
                         }
                     }
                 }
             }
+
+            Section {
+                HStack {
+                    Text("A short tour of the menu bar icon and these settings.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Show the Guide", action: showGuide)
+                }
+            }
         }
         .formStyle(.grouped)
+        .coordinateSpace(name: Self.space)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -98,6 +144,7 @@ private struct LabeledSlider: View {
 /// One indicator to choose, with its picture on a dark sky like the row's.
 private struct IndicatorChoice: View {
     let style: JoystickIndicatorStyle
+    let fingers: Bool
     let isSelected: Bool
     let choose: () -> Void
 
@@ -109,7 +156,7 @@ private struct IndicatorChoice: View {
                     .font(.title3)
                 Text(style.title)
                     .frame(width: 110, alignment: .leading)
-                Image(nsImage: JoystickIndicator.preview(style))
+                Image(nsImage: JoystickIndicator.preview(style, fingers: fingers))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(height: 36)
@@ -123,5 +170,95 @@ private struct IndicatorChoice: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// One gesture type to choose, with a small picture of how it moves the row.
+private struct ModeChoice: View {
+    let title: String
+    let text: String
+    let joystick: Bool
+    let isSelected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(alignment: .leading, spacing: 8) {
+                ModePicture(joystick: joystick)
+                    .frame(height: 64)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(red: 0.12, green: 0.13, blue: 0.2)))
+                HStack(spacing: 6) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    Text(title).font(.headline)
+                }
+                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title): \(text)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Drag: the fingers slide left and the Spaces to the right come under them.
+/// Joystick: the fingers rest to the right of the center and the row streams on, chevrons ahead of it.
+private struct ModePicture: View {
+    let joystick: Bool
+    private static let accent = Color(red: 0.35, green: 0.78, blue: 0.98)
+
+    var body: some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let rowY = c.y - 12, handY = c.y + 16
+            // The row: five screens, the middle one lit.
+            for i in -2...2 {
+                let w: CGFloat = i == 0 ? 22 : 16, h: CGFloat = i == 0 ? 14 : 10
+                let rect = CGRect(x: c.x + CGFloat(i) * 24 - w / 2, y: rowY - h / 2, width: w, height: h)
+                context.fill(Path(roundedRect: rect, cornerRadius: 2.5), with: .color(i == 0 ? Self.accent : .white.opacity(0.3)))
+            }
+            func arrow(_ x0: CGFloat, _ x1: CGFloat, _ y: CGFloat, _ color: Color) {
+                let back: CGFloat = x1 > x0 ? -4 : 4
+                var path = Path()
+                path.move(to: CGPoint(x: x0, y: y)); path.addLine(to: CGPoint(x: x1, y: y))
+                path.move(to: CGPoint(x: x1 + back, y: y - 3.5)); path.addLine(to: CGPoint(x: x1, y: y)); path.addLine(to: CGPoint(x: x1 + back, y: y + 3.5))
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            }
+            func fingers(at x: CGFloat) {
+                for dx in [-7.0, 0, 7] as [CGFloat] {
+                    let r: CGFloat = 3.2
+                    context.fill(Path(ellipseIn: CGRect(x: x + dx - r, y: handY - r - (dx == 0 ? 2 : 0), width: 2 * r, height: 2 * r)), with: .color(.white.opacity(0.9)))
+                }
+            }
+            if joystick {
+                // The center, the fingers held to the right of it, and the row streaming on.
+                var track = Path()
+                track.move(to: CGPoint(x: c.x - 40, y: handY)); track.addLine(to: CGPoint(x: c.x + 40, y: handY))
+                context.stroke(track, with: .color(.white.opacity(0.2)), lineWidth: 2)
+                context.stroke(Path(ellipseIn: CGRect(x: c.x - 4.5, y: handY - 4.5, width: 9, height: 9)), with: .color(.white.opacity(0.7)), lineWidth: 1.5)
+                var speed = Path()
+                speed.move(to: CGPoint(x: c.x, y: handY)); speed.addLine(to: CGPoint(x: c.x + 26, y: handY))
+                context.stroke(speed, with: .color(Self.accent.opacity(0.8)), lineWidth: 3)
+                fingers(at: c.x + 30)
+                for k in 0..<3 {
+                    let x = c.x + 66 + CGFloat(k) * 6
+                    var chevron = Path()
+                    chevron.move(to: CGPoint(x: x - 3, y: rowY - 4)); chevron.addLine(to: CGPoint(x: x, y: rowY)); chevron.addLine(to: CGPoint(x: x - 3, y: rowY + 4))
+                    context.stroke(chevron, with: .color(Self.accent.opacity(0.4 + 0.3 * Double(k))), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            } else {
+                // Fingers to the left bring the next Space, on the right, under them.
+                fingers(at: c.x + 8)
+                arrow(c.x - 8, c.x - 34, handY, .white.opacity(0.6))
+                arrow(c.x + 64, c.x + 82, rowY, Self.accent.opacity(0.8))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

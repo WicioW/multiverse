@@ -65,7 +65,7 @@ build is untested.
 
 **Settings…** in the menu (⌘,) opens the settings window:
 
-- **After the hold**: **Drag** (the row follows your fingers; moving them back moves the row back) or
+- **Gesture type**: **Drag** (the row follows your fingers; moving them back moves the row back) or
   **Joystick** (hold your fingers to one side and the row keeps moving that way, faster the further out;
   back in the middle it stops). The joystick is for many Spaces, where the trackpad runs out before the
   last one.
@@ -74,9 +74,13 @@ build is untested.
   per second).
 - **Dead zone** (Joystick only): how far your fingers can move from the middle before the row starts
   to move, 1–15% of the trackpad width (3% by default, about 4–5 mm).
-- **Joystick indicator**: what shows under the row in joystick mode, where your fingers are against the
-  middle and which Space you are on: **Track** (dots), **Black hole** (planets on an orbit), **Map of
-  Spaces** (small screens) or **Warp** (planets passing through a ring).
+- **Indicator** (on by default, in both modes): what shows under the row, which Space you are on and, in
+  joystick mode, where your fingers are against the middle: **Track** (dots), **Black hole** (planets on
+  an orbit), **Map of Spaces** (small screens) or **Warp** (planets passing through a ring).
+
+On the first launch that works, a short guide walks through the menu bar icon and the settings step by
+step, or can be skipped; **How to Use Multiverse…** in the menu or **Show the Guide** in Settings opens it
+again.
 
 The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
 release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,

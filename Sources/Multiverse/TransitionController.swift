@@ -790,12 +790,18 @@ final class TransitionController {
             }
 
         case .dragging:
-            if AppSettings.shared.joystick, overlay.isVisible {
+            let settings = AppSettings.shared
+            if settings.joystick, overlay.isVisible {
                 stepJoystick(CGFloat(delta))
-                let state = JoystickState(offset: stickOffset, focus: CGFloat(baseIndex) + progress, count: layout?.spaceIDs.count ?? 1)
-                overlay.setIndicator(AppSettings.shared.joystickIndicator, state)
             }
             if overlay.isVisible {
+                if settings.showIndicator {
+                    // The drag has no center to hold the fingers against, so it shows only the Spaces.
+                    var state = JoystickState(offset: settings.joystick ? stickOffset : 0, focus: CGFloat(baseIndex) + progress,
+                                              count: layout?.spaceIDs.count ?? 1)
+                    state.showsFingers = settings.joystick
+                    overlay.setIndicator(settings.joystickIndicator, state)
+                }
                 overlay.render(progress: progress)
             }
 

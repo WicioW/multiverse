@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let controller = TransitionController()
     private let updater = Updater()
     private let settingsWindow = SettingsWindowController()
+    private let guideWindow = GuideWindowController()
     private static let supportURL = URL(string: "https://ko-fi.com/wiciow")!
     private var permissionTimer: Timer?
 
@@ -33,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
+        guideWindow.settings = settingsWindow
+        settingsWindow.showGuide = { [weak self] in self?.guideWindow.start() }
+        guideWindow.statusButton = statusItem?.button
         updater.relaunch = { [weak self] in self?.relaunch() }
         updater.startChecking()
 
@@ -132,6 +136,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         controller.isEnabled = active
+        if active {
+            // The first time everything works: how to use it, now that it can be tried.
+            guideWindow.showOnce()
+        }
         statusItem?.button?.appearsDisabled = !active
         updatePolling()
     }
@@ -201,6 +209,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.target = self
         settings.image = Self.symbol("gearshape", color: nil)
         menu.addItem(settings)
+        let guide = actionItem("How to Use Multiverse…", #selector(openGuide))
+        guide.image = Self.symbol("questionmark.circle", color: nil)
+        menu.addItem(guide)
         menu.addItem(.separator())
 
         let login = actionItem("Open at Login", #selector(toggleOpensAtLogin))
@@ -281,6 +292,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         settingsWindow.show()
+    }
+
+    @objc private func openGuide() {
+        guideWindow.start()
     }
 
     @objc private func updateAction() {

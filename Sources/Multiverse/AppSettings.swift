@@ -23,6 +23,7 @@ final class AppSettings: ObservableObject {
     private static let joystickKey = "joystick"
     private static let indicatorKey = "joystickIndicator"
     private static let deadZoneKey = "joystickDeadZone"
+    private static let showIndicatorKey = "showIndicator"
     private let defaults = UserDefaults.standard
 
     /// Seconds three fingers must rest before the row appears.
@@ -45,9 +46,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(joystick, forKey: Self.joystickKey) }
     }
 
-    /// How the joystick mode shows the fingers against the center, under the row.
+    /// How the indicator under the row shows the Space you are on (and, in joystick mode, the fingers against the center).
     @Published var joystickIndicator: JoystickIndicatorStyle {
         didSet { defaults.set(joystickIndicator.rawValue, forKey: Self.indicatorKey) }
+    }
+
+    /// Whether the indicator shows under the row, in both modes.
+    @Published var showIndicator: Bool {
+        didSet { defaults.set(showIndicator, forKey: Self.showIndicatorKey) }
     }
 
     @Published var speed: Double {
@@ -79,6 +85,7 @@ final class AppSettings: ObservableObject {
 
         joystick = defaults.bool(forKey: Self.joystickKey)
         joystickIndicator = defaults.string(forKey: Self.indicatorKey).flatMap(JoystickIndicatorStyle.init(rawValue:)) ?? .track
+        showIndicator = (defaults.object(forKey: Self.showIndicatorKey) as? Bool) ?? true
         let storedDeadZone = defaults.double(forKey: Self.deadZoneKey)
         deadZone = storedDeadZone > 0
             ? min(max(storedDeadZone, Self.deadZoneRange.lowerBound), Self.deadZoneRange.upperBound) : Double(Config.joystickDeadZone)

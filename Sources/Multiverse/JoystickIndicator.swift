@@ -32,6 +32,8 @@ struct JoystickState {
     /// The Space under the fingers, with a fraction while the row moves, and the number of Spaces.
     var focus: CGFloat = 0
     var count = 1
+    /// False in the drag mode: only the Spaces, no fingers against a center.
+    var showsFingers = true
 
     /// -1...1: how far the fingers are along the track, past the dead zone or not.
     var position: CGFloat {
@@ -126,6 +128,7 @@ enum JoystickIndicator {
     /// The fingers on a track, the same in every style that has one: the dead zone as a lighter patch, a
     /// ring at the center, a bar for the speed, and the fingers' dot.
     private static func fingers(_ s: JoystickState, _ ctx: CGContext, _ c: CGPoint, half: CGFloat) {
+        guard s.showsFingers else { return }
         let dead = CGFloat(AppSettings.shared.deadZone) / (CGFloat(AppSettings.shared.deadZone) + Config.joystickFullTravel) * half
         bar(ctx, from: c.x - dead, to: c.x + dead, y: c.y, height: 6, CGColor(gray: 1, alpha: 0.12))
         let x = c.x + s.position * half
@@ -141,11 +144,14 @@ enum JoystickIndicator {
     /// the dead zone as a lighter patch, the fingers' dot, and a bar for the speed.
     private static func drawTrack(_ s: JoystickState, _ ctx: CGContext, _ c: CGPoint) {
         let half: CGFloat = 110
-        plate(ctx, CGRect(x: c.x - 130, y: c.y - 19, width: 260, height: 38))
+        // Without the fingers' track the dots sit in the middle of a lower plate.
+        let lift: CGFloat = s.showsFingers ? 8 : 0
+        let height: CGFloat = s.showsFingers ? 38 : 24
+        plate(ctx, CGRect(x: c.x - 130, y: c.y - height / 2, width: 260, height: height))
         let count = max(s.count, 1), lit = Int(s.focus.rounded())
         let gap = count > 1 ? min(13, 200 / CGFloat(count - 1)) : 0
         for i in 0..<count {
-            let p = CGPoint(x: c.x + (CGFloat(i) - CGFloat(count - 1) / 2) * gap, y: c.y + 8)
+            let p = CGPoint(x: c.x + (CGFloat(i) - CGFloat(count - 1) / 2) * gap, y: c.y + lift)
             if i == lit {
                 dot(ctx, p, 5, accent.copy(alpha: 0.18)!)
                 dot(ctx, p, 3, accent)
@@ -194,7 +200,7 @@ enum JoystickIndicator {
         dot(ctx, c, 3.5, CGColor(gray: 0, alpha: 1))
 
         let x = c.x + s.position * 62
-        if s.speed != 0 {
+        if s.showsFingers, s.speed != 0 {
             // The tail, from the hole to the star: thin and hot at the hole, wide and white at the star.
             let steps = 30
             for i in 0..<steps {
@@ -204,8 +210,10 @@ enum JoystickIndicator {
                     CGColor(srgbRed: 1, green: 0.62 + 0.3 * u, blue: 0.38 + 0.6 * u, alpha: 0.1 + 0.3 * u))
             }
         }
-        dot(ctx, CGPoint(x: x, y: c.y), 4.5, CGColor(gray: 1, alpha: 0.25))
-        dot(ctx, CGPoint(x: x, y: c.y), 3, CGColor(gray: 1, alpha: 1))
+        if s.showsFingers {
+            dot(ctx, CGPoint(x: x, y: c.y), 4.5, CGColor(gray: 1, alpha: 0.25))
+            dot(ctx, CGPoint(x: x, y: c.y), 3, CGColor(gray: 1, alpha: 1))
+        }
 
         planets.filter { $0.depth >= 0 }.forEach(drawPlanet)
     }
@@ -217,10 +225,12 @@ enum JoystickIndicator {
         let w = min(22, (250 - CGFloat(count - 1) * gap) / CGFloat(count)), h: CGFloat = 14
         let total = CGFloat(count) * w + CGFloat(count - 1) * gap
         let half = max(total / 2, 60)
-        plate(ctx, CGRect(x: c.x - half - 16, y: c.y - 20, width: 2 * half + 32, height: 40))
+        let lift: CGFloat = s.showsFingers ? 4 : 0
+        let height: CGFloat = s.showsFingers ? 40 : 28
+        plate(ctx, CGRect(x: c.x - half - 16, y: c.y - height / 2, width: 2 * half + 32, height: height))
         let lit = Int(s.focus.rounded())
         for i in 0..<count {
-            let rect = CGRect(x: c.x - total / 2 + CGFloat(i) * (w + gap), y: c.y - h / 2 + 4, width: w, height: h)
+            let rect = CGRect(x: c.x - total / 2 + CGFloat(i) * (w + gap), y: c.y - h / 2 + lift, width: w, height: h)
             // The lit screen, and a glow on the next one as the row gets near it.
             let near = max(0, 1 - abs(CGFloat(i) - s.focus))
             let color = i == lit ? accent : CGColor(gray: 1, alpha: 0.22 + 0.25 * near)
@@ -235,8 +245,9 @@ enum JoystickIndicator {
     /// Space, the line slides as the row moves, and star streaks rush past on the side of travel. The
     /// fingers' dot is on a short line under the ring.
     private static func drawWarp(_ s: JoystickState, _ ctx: CGContext, _ c: CGPoint, _ time: CFTimeInterval) {
-        plate(ctx, CGRect(x: c.x - 130, y: c.y - 20, width: 260, height: 40))
-        let y = c.y + 4
+        let height: CGFloat = s.showsFingers ? 40 : 28
+        plate(ctx, CGRect(x: c.x - 130, y: c.y - height / 2, width: 260, height: height))
+        let y = c.y + (s.showsFingers ? 4 : 0)
         if s.speed != 0 {
             let direction: CGFloat = s.speed > 0 ? 1 : -1
             let strength = abs(s.speed)
@@ -265,11 +276,13 @@ enum JoystickIndicator {
         fingers(s, ctx, CGPoint(x: c.x, y: c.y - 12), half: 60)
     }
 
-    /// A picture of `style` at the sample state, for the settings.
-    static func preview(_ style: JoystickIndicatorStyle) -> NSImage {
-        NSImage(size: size, flipped: false) { rect in
+    /// A picture of `style` at the sample state, for the settings. Without `fingers`, as in the drag mode.
+    static func preview(_ style: JoystickIndicatorStyle, fingers: Bool) -> NSImage {
+        var state = JoystickState.sample
+        state.showsFingers = fingers
+        return NSImage(size: size, flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            draw(style, .sample, in: ctx, bounds: rect, time: 0.3)
+            draw(style, state, in: ctx, bounds: rect, time: 0.3)
             return true
         }
     }
