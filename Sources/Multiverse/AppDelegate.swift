@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let updater = Updater()
     private let settingsWindow = SettingsWindowController()
     private let guideWindow = GuideWindowController()
-    private static let supportURL = URL(string: "https://ko-fi.com/wiciow")!
+    static let supportURL = URL(string: "https://ko-fi.com/wiciow")!
     private var permissionTimer: Timer?
 
     private var hasAccessibility = false

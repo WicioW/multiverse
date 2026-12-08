@@ -12,12 +12,14 @@ final class GuideWindowController {
         let text: String
         /// Where the arrow points: a part of the settings, or the menu bar icon when nil.
         let anchor: GuideAnchor?
+        /// A button that opens a web page, next to Next.
+        var link: (title: String, url: URL)? = nil
     }
 
     private let steps = [
         Step(title: "Welcome to Multiverse",
              text: "It lives here, in the menu bar: this icon opens Settings, updates, and this guide. "
-                + "Want a quick tour of the settings? Four short steps.",
+                + "Want a quick tour of the settings? Five short steps.",
              anchor: nil),
         Step(title: "Choose the gesture type",
              text: "Drag: the row follows your fingers. Joystick: hold your fingers to one side and the row keeps moving, "
@@ -33,6 +35,10 @@ final class GuideWindowController {
              text: "Rest three fingers on the trackpad until the row appears, slide to a Space, and lift. "
                 + "To see this guide again, choose How to Use Multiverse… in this menu.",
              anchor: nil),
+        Step(title: "Support Multiverse",
+             text: "Multiverse is free and stays free. If it helps you, you can buy me a coffee on Ko-fi. "
+                + "It's a tip: it doesn't unlock anything. You'll also find it in this menu.",
+             anchor: nil, link: ("Support on Ko-fi", AppDelegate.supportURL)),
     ]
 
     var settings: SettingsWindowController?
@@ -59,6 +65,7 @@ final class GuideWindowController {
         let step = steps[index]
         let view = StepView(
             number: index + 1, count: steps.count, title: step.title, text: step.text,
+            link: step.link.map { link in (link.title, { NSWorkspace.shared.open(link.url) }) },
             back: index > 0 ? { [weak self] in self?.go(-1) } : nil,
             next: { [weak self] in self?.go(1) },
             skip: { [weak self] in self?.finish() }
@@ -114,6 +121,7 @@ private struct StepView: View {
     let count: Int
     let title: String
     let text: String
+    let link: (title: String, open: () -> Void)?
     let back: (() -> Void)?
     let next: () -> Void
     let skip: () -> Void
@@ -148,6 +156,9 @@ private struct StepView: View {
                     Spacer()
                     if let back {
                         Button("Back", action: back)
+                    }
+                    if let link {
+                        Button(link.title, action: link.open)
                     }
                     Button(number == count ? "Done" : "Next", action: next)
                         .keyboardShortcut(.defaultAction)
