@@ -9,7 +9,7 @@ final class AppSettings: ObservableObject {
     static let speedRange: ClosedRange<Double> = 0.5...2
     /// How far the row moves for the same finger travel. 1 is `Config.dockTravelPerTrackpadWidth`
     /// (3.5 Spaces per trackpad width); 0.3 is about one Space, 2 is seven.
-    static let sensitivityRange: ClosedRange<Double> = 0.3...(12 / Double(Config.dockTravelPerTrackpadWidth))  // drag: up to 12 Spaces per swipe
+    static let sensitivityRange: ClosedRange<Double> = 0.3...(20 / Double(Config.dockTravelPerTrackpadWidth))  // drag: up to 20 Spaces per swipe
     /// Seconds three fingers must rest before the row appears.
     static let holdDelayRange: ClosedRange<Double> = 0.15...1
     /// The joystick's dead zone, as a part of the trackpad width on each side of the center.

@@ -248,7 +248,8 @@ enum JoystickIndicator {
         let height: CGFloat = s.showsFingers ? 40 : 28
         plate(ctx, CGRect(x: c.x - 130, y: c.y - height / 2, width: 260, height: height))
         let y = c.y + (s.showsFingers ? 4 : 0)
-        if s.speed != 0 {
+        // Streaks are decoration: none with Reduce Motion.
+        if s.speed != 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let direction: CGFloat = s.speed > 0 ? 1 : -1
             let strength = abs(s.speed)
             // Fixed lanes; each streak runs outwards and starts again, faster with more speed.

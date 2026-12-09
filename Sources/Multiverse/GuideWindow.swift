@@ -140,18 +140,19 @@ private struct StepView: View {
                 Text("\(number) of \(count)").font(.caption).foregroundStyle(.secondary)
             }
             Text(text)
-                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if number == 1 {
                     // The first bubble asks: the tour is optional.
                     Spacer()
                     Button("Not Now", action: skip)
+                        .keyboardShortcut(.cancelAction)
                     Button("Show Me Around", action: next)
                         .keyboardShortcut(.defaultAction)
                 } else {
                     if number < count {
                         Button("Skip Guide", action: skip).buttonStyle(.link)
+                            .keyboardShortcut(.cancelAction)
                     }
                     Spacer()
                     if let back {

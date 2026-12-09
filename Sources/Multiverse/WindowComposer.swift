@@ -26,10 +26,11 @@ enum WindowComposer {
     }
 
     /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
-    /// of the Space on screen) gives the menu bar and the Dock when `includesDock`. `completion` runs on the main thread.
+    /// of the Space on screen) gives the menu bar and the Dock when `includesDock`. `completion` runs on the main
+    /// thread, with the number of windows found on those Spaces (captured or not).
     static func compose(
         spaceIDs: Set<UInt64>, screen: NSScreen, wallpaper: CGImage?, current: CGImage?, includesDock: Bool,
-        completion: @escaping ([UInt64: Snapshot]) -> Void
+        completion: @escaping ([UInt64: Snapshot], Int) -> Void
     ) {
         let display = CGDisplayBounds(screen.displayID)
         let size = screen.frame.size
@@ -45,7 +46,9 @@ enum WindowComposer {
 
             // Front to back, as the window server lists them.
             var bySpace: [UInt64: [Item]] = [:]
+            var layer0 = 0, withSpace = 0
             for window in windows {
+                if (window[kCGWindowLayer as String] as? Int) == 0 { layer0 += 1 }
                 guard (window[kCGWindowLayer as String] as? Int) == 0,
                       (window[kCGWindowAlpha as String] as? Double ?? 0) > 0,
                       (window[kCGWindowSharingState as String] as? Int ?? 1) != 0,
@@ -55,7 +58,9 @@ enum WindowComposer {
                       let frame = CGRect(dictionaryRepresentation: boundsDict),
                       frame.width >= 40, frame.height >= 40, frame.intersects(display)
                 else { continue }
-                for space in Spaces.spaces(ofWindow: Int(number)) where spaceIDs.contains(space) {
+                let spaces = Spaces.spaces(ofWindow: Int(number))
+                if !spaces.isEmpty { withSpace += 1 }
+                for space in spaces where spaceIDs.contains(space) {
                     bySpace[space, default: []].append(Item(number: number, frame: frame, owner: window[kCGWindowOwnerName as String] as? String ?? "?"))
                 }
             }
@@ -115,8 +120,8 @@ enum WindowComposer {
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
             DispatchQueue.main.async {
                 let names = missed.isEmpty ? "" : ": " + missed.joined(separator: ", ")
-                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms")
-                completion(result)
+                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms; listed \(windows.count), layer 0 \(layer0), with a Space \(withSpace)")
+                completion(result, captured + missed.count)
             }
         }
     }

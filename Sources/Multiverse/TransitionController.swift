@@ -166,7 +166,7 @@ final class TransitionController {
     }
 
     /// The text under each screen in the row: the apps with a big window on that space.
-    private var spaceLabels: [UInt64: String] = [:]
+    private var spaceLabels: [UInt64: Overlay.Label] = [:]
 
     private func arm() {
         guard Config.captureOnTouchDown, phase == .idle, !overlay.isVisible else { return }
@@ -231,7 +231,17 @@ final class TransitionController {
             spaceLabels = [:]
             return
         }
-        spaceLabels = Spaces.bigAppNames(on: layout.displayID).mapValues { $0.joined(separator: " · ") }
+        var icons: [pid_t: CGImage] = [:]
+        spaceLabels = Spaces.bigAppNames(on: layout.displayID).mapValues { apps in
+            let images = apps.prefix(Overlay.maxIcons).compactMap { app -> CGImage? in
+                if let icon = icons[app.pid] { return icon }
+                var rect = CGRect(x: 0, y: 0, width: 64, height: 64)
+                let icon = NSRunningApplication(processIdentifier: app.pid)?.icon?.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+                icons[app.pid] = icon
+                return icon
+            }
+            return Overlay.Label(text: apps.map(\.name).joined(separator: " · "), icons: images)
+        }
     }
 
     /// The Dock transition fans the screens out while the fingers are down, so it needs frames then too.
@@ -495,19 +505,33 @@ final class TransitionController {
     }
 
     private var lastCompose: CFTimeInterval = 0
+    /// Windows found by the last composition that was kept, per display.
+    private var composedWindows: [CGDirectDisplayID: Int] = [:]
 
     /// Fresh pictures of the other Spaces, from their windows (see `WindowComposer`). It starts when three
     /// fingers touch, so the pictures are there by the end of the hold. The row takes them as they arrive.
-    private func composeOtherSpaces(_ layout: SpaceLayout, current: Snapshot) {
+    private func composeOtherSpaces(_ layout: SpaceLayout, current: Snapshot, retry: Bool = false) {
         let now = CACurrentMediaTime()
-        guard now - lastCompose > 1 else { return }
+        guard retry || now - lastCompose > 1 else { return }
         lastCompose = now
         let others = Set(layout.spaceIDs.enumerated().filter { $0.offset != layout.currentIndex }.map(\.element))
         WindowComposer.compose(
             spaceIDs: others, screen: layout.screen, wallpaper: wallpapers[layout.displayID]?.image,
             current: current.image, includesDock: current.includesDock
-        ) { [weak self] pictures in
+        ) { [weak self] pictures, found in
             guard let self else { return }
+            // At times the window server lists few or none of the windows on other Spaces for a moment. Pictures
+            // from such a list show only the wallpaper: keep the older ones and look again once. A second low
+            // count is believed, since the windows may really be gone.
+            let before = self.composedWindows[layout.displayID] ?? 0
+            if !retry, found < before / 2 {
+                log.notice("compose found \(found) windows, \(before) before: keeping the older pictures and trying again")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    self?.composeOtherSpaces(layout, current: current, retry: true)
+                }
+                return
+            }
+            self.composedWindows[layout.displayID] = found
             for (space, picture) in pictures {
                 self.store(picture, for: space)
             }

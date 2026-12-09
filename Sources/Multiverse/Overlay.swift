@@ -122,14 +122,34 @@ final class Overlay {
         label.alignmentMode = .center
         label.truncationMode = .end
         label.shadowColor = CGColor(gray: 0, alpha: 1)
-        label.shadowOpacity = 0.6
-        label.shadowRadius = 3
+        // Strong enough to keep white names legible over a light wallpaper.
+        label.shadowOpacity = 0.9
+        label.shadowRadius = 4
         label.shadowOffset = .zero
         label.zPosition = 100
         label.isHidden = true
         return label
     }
+    /// The app icons before each name, up to `maxIcons` per card.
+    private let icons = (0..<(reach * 2 + 1)).map { _ in
+        (0..<Overlay.maxIcons).map { _ -> CALayer in
+            let icon = CALayer()
+            icon.contentsGravity = .resizeAspect
+            icon.zPosition = 100
+            icon.isHidden = true
+            return icon
+        }
+    }
+    /// The width each label's text needs, measured once in `setLabels`.
+    private var textWidths = [CGFloat](repeating: 0, count: reach * 2 + 1)
     private var size = CGSize.zero
+
+    /// What shows under one screen in the row.
+    struct Label {
+        var text: String
+        var icons: [CGImage]
+    }
+    static let maxIcons = 3
 
     private(set) var isVisible = false
     /// A window that was never ordered front is on no Space yet, and that needs no repair.
@@ -177,6 +197,7 @@ final class Overlay {
         for label in labels {
             root.addSublayer(label)
         }
+        icons.joined().forEach(root.addSublayer)
         indicator.bounds = CGRect(origin: .zero, size: JoystickIndicator.size)
         indicator.zPosition = 150
         indicator.isHidden = true
@@ -219,12 +240,19 @@ final class Overlay {
         CATransaction.commit()
     }
 
-    /// `text` gives the label under the screen at a number of steps from the current space.
-    func setLabels(_ text: (_ offset: Int) -> String?) {
+    /// `label` gives the names and icons under the screen at a number of steps from the current space.
+    func setLabels(_ label: (_ offset: Int) -> Label?) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (index, label) in labels.enumerated() {
-            label.string = text(index - Self.reach)
+        let font = NSFont.systemFont(ofSize: Config.dockLabelFontSize, weight: .medium)
+        for index in labels.indices {
+            let content = label(index - Self.reach)
+            labels[index].string = content?.text
+            // A point of slack, so a name that fits is not cut by rounding.
+            textWidths[index] = ceil(((content?.text ?? "") as NSString).size(withAttributes: [.font: font]).width) + 1
+            for (slot, icon) in icons[index].enumerated() {
+                icon.contents = content.flatMap { slot < $0.icons.count ? $0.icons[slot] : nil }
+            }
         }
         CATransaction.commit()
     }
@@ -340,17 +368,30 @@ final class Overlay {
             card.setDim(Config.dockDim * min(abs(offset), 1) * spread)
             card.setShadow(Config.stackShadow * magnify)
 
-            // Under the screen, as wide as it or a little wider, so short names are not cut.
+            // Under the screen, as wide as it or a little wider, so short names are not cut:
+            // the icons, then the names, centered together.
             let label = labels[index]
             let height = Config.dockLabelFontSize * 1.4
             let width = max(place.scale * size.width, 160)
-            label.isHidden = layer.isHidden || (label.string as? String)?.isEmpty ?? true
+            let hidden = layer.isHidden || (label.string as? String)?.isEmpty ?? true
+            let y = size.height / 2 - place.scale * size.height / 2 - height / 2 - 8
+            let shown = icons[index].filter { $0.contents != nil }
+            let iconSize = height, iconGap: CGFloat = 3
+            let iconsWidth = shown.isEmpty ? 0 : CGFloat(shown.count) * (iconSize + iconGap) + 3
+            let textWidth = min(textWidths[index], width - iconsWidth)
+            var x = layer.position.x - (iconsWidth + textWidth) / 2
+            for icon in icons[index] {
+                icon.isHidden = hidden || icon.contents == nil
+                guard !icon.isHidden else { continue }
+                icon.opacity = Float(spread * spread)
+                icon.bounds = CGRect(x: 0, y: 0, width: iconSize, height: iconSize)
+                icon.position = CGPoint(x: x + iconSize / 2, y: y)
+                x += iconSize + iconGap
+            }
+            label.isHidden = hidden
             label.opacity = Float(spread * spread)
-            label.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-            label.position = CGPoint(
-                x: layer.position.x,
-                y: size.height / 2 - place.scale * size.height / 2 - height / 2 - 8
-            )
+            label.bounds = CGRect(x: 0, y: 0, width: textWidth, height: height)
+            label.position = CGPoint(x: x + (shown.isEmpty ? 0 : 3) + textWidth / 2, y: y)
         }
     }
 
@@ -367,6 +408,9 @@ final class Overlay {
         backdropDim.frame = root.bounds
         for label in labels {
             label.contentsScale = screen.backingScaleFactor
+        }
+        for icon in icons.joined() {
+            icon.contentsScale = screen.backingScaleFactor
         }
         indicator.contentsScale = screen.backingScaleFactor
         for card in cards {

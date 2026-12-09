@@ -142,17 +142,17 @@ enum Spaces {
     }
 
     /// For each space, the names of the apps with a big window on it (at least `minCoverage` of the display),
-    /// front first, each name once. Only windows on `displayID` count.
-    static func bigAppNames(on displayID: CGDirectDisplayID, minCoverage: CGFloat = 0.4) -> [UInt64: [String]] {
+    /// front first, each name once, with the app's process. Only windows on `displayID` count.
+    static func bigAppNames(on displayID: CGDirectDisplayID, minCoverage: CGFloat = 0.4) -> [UInt64: [(name: String, pid: pid_t)]] {
         let display = CGDisplayBounds(displayID)
         let ownPID = ProcessInfo.processInfo.processIdentifier
         guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return [:] }
-        var names: [UInt64: [String]] = [:]
+        var names: [UInt64: [(name: String, pid: pid_t)]] = [:]
         for window in windows {
             guard (window[kCGWindowLayer as String] as? Int) == 0,
                   (window[kCGWindowAlpha as String] as? Double ?? 0) > 0,
-                  (window[kCGWindowOwnerPID as String] as? Int32) != ownPID,
+                  let pid = window[kCGWindowOwnerPID as String] as? Int32, pid != ownPID,
                   let name = window[kCGWindowOwnerName as String] as? String,
                   let number = window[kCGWindowNumber as String] as? Int,
                   let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
@@ -160,8 +160,8 @@ enum Spaces {
             else { continue }
             let shared = bounds.intersection(display)
             guard !shared.isNull, shared.width * shared.height >= minCoverage * display.width * display.height else { continue }
-            for space in spaces(ofWindow: number) where !(names[space]?.contains(name) ?? false) {
-                names[space, default: []].append(name)
+            for space in spaces(ofWindow: number) where !(names[space]?.contains { $0.name == name } ?? false) {
+                names[space, default: []].append((name, pid))
             }
         }
         return names

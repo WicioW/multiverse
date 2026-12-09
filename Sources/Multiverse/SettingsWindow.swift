@@ -67,7 +67,7 @@ private struct SettingsView: View {
                 .guideAnchor(.gestureType)
             }
 
-            Section("Gesture") {
+            Section("Speed and timing") {
                 LabeledSlider(
                     title: "Hold before the row appears", value: $settings.holdDelay, range: AppSettings.holdDelayRange,
                     text: String(format: "%.2f s", settings.holdDelay)
@@ -121,6 +121,11 @@ private struct SettingsView: View {
     }
 }
 
+private extension Color {
+    /// The dark sky behind the pictures, like the row's.
+    static let sky = Color(red: 0.12, green: 0.13, blue: 0.2)
+}
+
 private struct LabeledSlider: View {
     let title: String
     @Binding var value: Double
@@ -163,12 +168,13 @@ private struct IndicatorChoice: View {
                     .padding(.horizontal, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(red: 0.12, green: 0.13, blue: 0.2))
+                            .fill(Color.sky)
                     )
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(style.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -187,7 +193,7 @@ private struct ModeChoice: View {
                 ModePicture(joystick: joystick)
                     .frame(height: 64)
                     .frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(red: 0.12, green: 0.13, blue: 0.2)))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.sky))
                 HStack(spacing: 6) {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(isSelected ? Color.accentColor : .secondary)
@@ -197,7 +203,7 @@ private struct ModeChoice: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: isSelected ? 2 : 1))
             .contentShape(Rectangle())
         }

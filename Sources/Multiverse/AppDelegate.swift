@@ -232,12 +232,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             problems.append(infoItem("Space list is not available on this macOS version"))
         }
         if hasAccessibility, tapFailed {
-            problems.append(infoItem("Could not start the gesture filter"))
+            problems.append(infoItem("Gestures could not start"))
         }
         if !problems.isEmpty {
             menu.addItem(.separator())
             problems.forEach(menu.addItem)
-            if !hasAccessibility || !hasScreenRecording {
+            if !hasAccessibility || !hasScreenRecording || tapFailed {
                 menu.addItem(actionItem("Relaunch Multiverse", #selector(relaunch)))
             }
         }
