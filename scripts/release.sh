@@ -48,4 +48,5 @@ The app is not notarized, so macOS blocks the first launch: open System Settings
 Already installed? Choose **Install Update** in the Multiverse menu."
     gh release create "v$VERSION" dist/Multiverse.dmg "dist/Multiverse-$VERSION.dmg" "dist/Multiverse-$VERSION.dmg.sha256" \
         --repo WicioW/multiverse --title "Multiverse $VERSION" --notes "$NOTES" --generate-notes
+    scripts/update-cask.sh "$VERSION" --publish   # Homebrew: brew install --cask wiciow/multiverse/multiverse
 fi

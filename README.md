@@ -181,7 +181,7 @@ scripts/bundle.sh          # builds build/Multiverse.app
 
 A copy built from source has your Mac's signature, so it does not install releases; build again to
 update. A release (`dist/Multiverse-<version>.dmg` + SHA-256; `--publish` also creates the GitHub
-release) must be signed with the release key:
+release and points the Homebrew cask at it with `scripts/update-cask.sh`) must be signed with the release key:
 
 ```bash
 scripts/release.sh 0.1.0 --publish
