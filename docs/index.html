@@ -357,6 +357,7 @@ function draw(now) {
       }
     }
     g.restore();
+    indicator(sx + sw / 2, sy + sh / 2 + C.focus * sh / 2 + 46 * Math.min(1, sw / 1100), Math.min(1, sw / 1100));
   }
   if (mode === 'pressing') {
     // The hold, as a ring that fills around the pointer.
@@ -364,6 +365,21 @@ function draw(now) {
     g.strokeStyle = '#5AC8FA'; g.lineWidth = 3; g.lineCap = 'round';
     g.beginPath(); g.arc(pressPoint.x, pressPoint.y, 22, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * t); g.stroke();
   }
+}
+
+// The app's default indicator (Track, drag mode): a dot per desktop on a plate, the current one lit.
+function indicator(x, y, u) {
+  const n = desktops.length, gap = Math.min(13, 200 / (n - 1)) * u, lit = Math.round(focus);
+  g.save(); g.globalAlpha = spread * spread;
+  roundRect(g, x - 130 * u, y - 12 * u, 260 * u, 24 * u, 12 * u);
+  g.fillStyle = 'rgba(13,13,33,0.75)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1; g.stroke();
+  const dot = (cx, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(cx, y, r * u, 0, 7); g.fill(); };
+  for (let i = 0; i < n; i++) {
+    const cx = x + (i - (n - 1) / 2) * gap;
+    if (i === lit) { dot(cx, 5, 'rgba(90,199,250,0.18)'); dot(cx, 3, '#5AC7FA'); }
+    else dot(cx, 2, `rgba(255,255,255,${0.25 + 0.4 * Math.max(0, 1 - Math.abs(i - focus))})`);
+  }
+  g.restore();
 }
 
 let pressPoint = { x: 0, y: 0 };
