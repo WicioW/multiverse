@@ -314,7 +314,7 @@ function frame(now) {
   const dt = last ? now - last : 16; last = now;
   if (mode === 'pressing' && now - pressAt >= C.hold) { mode = 'row'; target = 1; }
   const step = reduce ? 1 : dt / C.spread;
-  spread = target > spread ? Math.min(spread + step, 1) : Math.max(spread - step, 0);
+  spread = target > spread ? Math.min(spread + step, target) : Math.max(spread - step, target);
   if (mode === 'landing') {
     // The row closes on the nearest desktop, like the app's spring.
     focus += (Math.round(focus) - focus) * Math.min(1, dt / 60);
