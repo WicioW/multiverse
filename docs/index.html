@@ -114,6 +114,8 @@ summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 details p { margin-top: 12px; color: var(--muted); }
 code { font-family: ui-monospace, "SF Mono", monospace; font-size: 14px; }
+.brew { max-width: 680px; margin: 32px auto 0; text-align: center; color: var(--muted); }
+.brew pre { margin-top: 12px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 24px; overflow-x: auto; color: var(--text); }
 
 footer { padding-block: 48px 64px; }
 footer .row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
@@ -197,6 +199,10 @@ footer p { margin-top: 24px; text-align: center; }
     <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Allow the first launch</h3><p>Open the app, then go to System Settings, Privacy &amp; Security, scroll to the bottom and click Open Anyway.</p></div>
     <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Allow two permissions</h3><p>Screen Recording first, then Device Control and Data Access (Accessibility before macOS 27). Multiverse restarts by itself, and then you hold three fingers on the trackpad and slide.</p></div>
   </div>
+  <div class="brew"><p>Or with <a href="https://brew.sh">Homebrew</a>, then steps 2 and 3:</p>
+<pre><code>brew tap wiciow/multiverse
+brew trust wiciow/multiverse
+brew install --cask multiverse</code></pre></div>
   <div class="table">
     <table>
       <tr><th>Permission</th><th>Why Multiverse needs it</th></tr>

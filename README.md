@@ -63,6 +63,13 @@ build is untested.
    **Screen & System Audio Recording**, then **Device Control and Data Access** (called Accessibility
    before macOS 27). Multiverse restarts by itself when it gets the second one, and then both work.
 
+Or with [Homebrew](https://brew.sh) (steps 2 and 3 still apply):
+```bash
+brew tap wiciow/multiverse
+brew trust wiciow/multiverse
+brew install --cask multiverse
+```
+
 **Settings…** in the menu (⌘,) opens the settings window:
 
 - **Gesture type**: **Drag** (the row follows your fingers; moving them back moves the row back) or
