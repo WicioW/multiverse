@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow.showGuide = { [weak self] in self?.guideWindow.start() }
         guideWindow.statusButton = statusItem?.button
         updater.relaunch = { [weak self] in self?.relaunch() }
+        updater.availableChanged = { [weak self] in
+            self?.statusItem?.button?.image = MenuBarIcon.image(updateAvailable: self?.updater.available != nil)
+        }
         updater.startChecking()
 
         // Open at login is on by default. This runs one time, so a later choice in the menu stays.

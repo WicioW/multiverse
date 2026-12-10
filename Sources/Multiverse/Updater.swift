@@ -204,7 +204,11 @@ final class Updater {
     private var activity = Activity.idle
     private var timer: Timer?
     /// A newer release found by the check in the background.
-    private(set) var available: Release?
+    private(set) var available: Release? {
+        didSet { availableChanged?() }
+    }
+    /// Called when an update is found, so the menu bar icon can show it.
+    var availableChanged: (() -> Void)?
     /// Opens the app again. After an install, the app that opens is the new one.
     var relaunch: (() -> Void)?
 
