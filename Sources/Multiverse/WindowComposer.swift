@@ -19,6 +19,19 @@ enum WindowComposer {
         return unsafeBitCast(pointer, to: WindowListImageFn.self)
     }()
 
+    /// Composes run one at a time here, so `knownWindows` needs no lock.
+    private static let queue = DispatchQueue(label: "io.github.wiciow.multiverse.compose", qos: .userInitiated)
+    /// Each window as the last composition that could place it saw it. At times, for a few seconds, the window
+    /// server lists the windows of other Spaces without a usable place (no Space, or off the display), and a
+    /// composition then draws only wallpapers. A window rarely moves, so its last good answer stands in.
+    private static var knownWindows: [UInt32: Known] = [:]
+
+    private struct Known {
+        let frame: CGRect
+        let spaces: [UInt64]
+        let owner: String
+    }
+
     private struct Item {
         let number: UInt32
         let frame: CGRect // global, top-left origin, in points
@@ -39,31 +52,56 @@ enum WindowComposer {
         let dockStrip = CGRect(x: 0, y: 0, width: size.width, height: screen.visibleFrame.minY - screen.frame.minY)
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
-        DispatchQueue.global(qos: .userInitiated).async {
+        queue.async {
             let started = CFAbsoluteTimeGetCurrent()
             guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
             else { return }
 
             // Front to back, as the window server lists them.
             var bySpace: [UInt64: [Item]] = [:]
-            var layer0 = 0, withSpace = 0
+            var layer0 = 0, withSpace = 0, remembered = 0
+            var hidden = 0, small = 0, offDisplay = 0, noSpace = 0
+            var fresh: [UInt32: Known] = [:]
             for window in windows {
-                if (window[kCGWindowLayer as String] as? Int) == 0 { layer0 += 1 }
-                guard (window[kCGWindowLayer as String] as? Int) == 0,
-                      (window[kCGWindowAlpha as String] as? Double ?? 0) > 0,
-                      (window[kCGWindowSharingState as String] as? Int ?? 1) != 0,
+                guard (window[kCGWindowLayer as String] as? Int) == 0 else { continue }
+                layer0 += 1
+                guard (window[kCGWindowSharingState as String] as? Int ?? 1) != 0,
                       (window[kCGWindowOwnerPID as String] as? Int32) != ownPID,
-                      let number = window[kCGWindowNumber as String] as? UInt32,
-                      let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
-                      let frame = CGRect(dictionaryRepresentation: boundsDict),
-                      frame.width >= 40, frame.height >= 40, frame.intersects(display)
+                      let number = window[kCGWindowNumber as String] as? UInt32
                 else { continue }
-                let spaces = Spaces.spaces(ofWindow: Int(number))
-                if !spaces.isEmpty { withSpace += 1 }
-                for space in spaces where spaceIDs.contains(space) {
-                    bySpace[space, default: []].append(Item(number: number, frame: frame, owner: window[kCGWindowOwnerName as String] as? String ?? "?"))
+                let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
+                var known: Known?
+                if (window[kCGWindowAlpha as String] as? Double ?? 0) <= 0 {
+                    hidden += 1
+                } else if let frame, frame.width >= 40, frame.height >= 40 {
+                    if !frame.intersects(display) {
+                        offDisplay += 1
+                    } else {
+                        let spaces = Spaces.spaces(ofWindow: Int(number))
+                        if spaces.isEmpty {
+                            noSpace += 1
+                        } else {
+                            withSpace += 1
+                            known = Known(frame: frame, spaces: spaces, owner: window[kCGWindowOwnerName as String] as? String ?? "?")
+                        }
+                    }
+                } else {
+                    small += 1
+                }
+                // shortcut: a window hidden for good (its app hidden) keeps being drawn from its last good answer
+                // until it closes; tell the two apart if that shows up in the pictures.
+                if known == nil, let last = knownWindows[number] {
+                    known = last
+                    remembered += 1
+                }
+                guard let known else { continue }
+                fresh[number] = known
+                for space in known.spaces where spaceIDs.contains(space) {
+                    bySpace[space, default: []].append(Item(number: number, frame: known.frame, owner: known.owner))
                 }
             }
+            // Windows that are gone are forgotten.
+            knownWindows = fresh
 
             var result: [UInt64: Snapshot] = [:]
             var captured = 0
@@ -120,7 +158,7 @@ enum WindowComposer {
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
             DispatchQueue.main.async {
                 let names = missed.isEmpty ? "" : ": " + missed.joined(separator: ", ")
-                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms; listed \(windows.count), layer 0 \(layer0), with a Space \(withSpace)")
+                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms; listed \(windows.count), layer 0 \(layer0), with a Space \(withSpace); left out: hidden \(hidden), small \(small), off display \(offDisplay), no Space \(noSpace); remembered \(remembered)")
                 completion(result, captured + missed.count)
             }
         }

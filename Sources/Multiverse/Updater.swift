@@ -27,12 +27,14 @@ enum UpdateInstaller {
     private static let latestReleaseURL = URL(string: "https://api.github.com/repos/WicioW/multiverse/releases/latest")!
     private static let downloadName = "Multiverse.dmg"
 
-    /// What the signature of a release must be: the identity that scripts/release.sh signs with.
+    /// What the signature of a release must be: the identities that scripts/release.sh signs with.
     /// The download is installed only if it satisfies this. So a release that someone else put on
     /// GitHub is refused, and a copy that was built from source (it has its own identity) does not
-    /// replace itself with a release. scripts/release.sh checks the hash against this line.
+    /// replace itself with a release. scripts/release.sh checks each build against this line.
+    /// Two identities while releases move to Developer ID: the old self-signed certificate, so that this
+    /// copy still counts as a release, and Apple's Developer ID of team 45NC5FBF8J, for the notarized ones.
     private static let releaseRequirementText =
-        #"identifier "io.github.wiciow.multiverse" and certificate leaf = H"b448bef11f87cfded648c1ae65bed05cf087975c""#
+        #"identifier "io.github.wiciow.multiverse" and (certificate leaf = H"b448bef11f87cfded648c1ae65bed05cf087975c" or (anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "45NC5FBF8J"))"#
 
     private static let releaseRequirement: SecRequirement? = {
         var requirement: SecRequirement?
