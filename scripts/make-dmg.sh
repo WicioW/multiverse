@@ -1,12 +1,13 @@
 #!/bin/sh
 # Builds a DMG whose window shows Multiverse and Applications on a background with the
 # first-launch steps (scripts/dmg-background.swift):
-#   scripts/make-dmg.sh <Multiverse.app> <out.dmg> <volume name>
+#   scripts/make-dmg.sh <Multiverse.app> <out.dmg> <volume name> [notarized]
+# With "notarized" the steps leave out Open Anyway.
 # The window layout lives in the image's .DS_Store, which only Finder writes: macOS asks once
 # whether the terminal may control Finder (System Settings → Privacy & Security → Automation).
 set -e
 cd "$(dirname "$0")/.."
-APP="$1"; OUT="$2"; VOL="$3"
+APP="$1"; OUT="$2"; VOL="$3"; KIND="${4:-}"
 [ -d "$APP" ] && [ -n "$OUT" ] && [ -n "$VOL" ] || { echo "Usage: scripts/make-dmg.sh <app> <out.dmg> <volume name>"; exit 1; }
 [ -d "/Volumes/$VOL" ] && { echo "Volume \"$VOL\" is already mounted, eject it first"; exit 1; }
 
@@ -16,7 +17,7 @@ mkdir -p .build "$WORK/src/.background"
 ditto "$APP" "$WORK/src/Multiverse.app"
 ln -s /Applications "$WORK/src/Applications"
 swiftc -O scripts/dmg-background.swift -o .build/dmg-background
-.build/dmg-background "$WORK"
+.build/dmg-background "$WORK" $KIND
 tiffutil -cathidpicheck "$WORK/background.png" "$WORK/background@2x.png" -out "$WORK/src/.background/background.tiff" >/dev/null 2>&1
 
 # Read-write image first (Finder writes the layout into it), then compressed. diskutil image, not

@@ -23,7 +23,7 @@
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Multiverse","operatingSystem":"macOS 14 or later",
  "applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
  "description":"Menu bar app for macOS: hold three fingers on the trackpad to see all Spaces in a row, slide to one and lift to switch to it.",
- "downloadUrl":"https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg","url":"https://wiciow.github.io/multiverse/"}
+ "downloadUrl":"https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg","url":"https://wiciow.github.io/multiverse/"}
 </script>
 <style>
 /* Spacing: 2 4 8 12 16 24 32 40 48 64 80 96. Type: Tailwind's scale. One curve for all motion. */
@@ -153,7 +153,7 @@ footer p { margin-top: 24px; text-align: center; }
     <a href="#faq">FAQ</a>
     <a href="https://github.com/WicioW/multiverse">GitHub</a>
   </div>
-  <a class="btn btn-sm" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download</a>
+  <a class="btn btn-sm" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg">Download</a>
 </nav>
 
 <main id="main">
@@ -161,7 +161,7 @@ footer p { margin-top: 24px; text-align: center; }
   <img class="icon" src="icon.png" width="96" height="96" alt="">
   <h1 class="heading-1">Jump across all your Mac desktops in one swipe</h1>
   <p class="lead body-3">Hold three fingers on the trackpad, and all your Spaces line up in a row. Slide to the one you want, lift, and you are there. A free menu bar app for macOS 14 or later.</p>
-  <div class="cta"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download for Mac</a></div>
+  <div class="cta"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg">Download for Mac</a></div>
   <p class="proof caption-2 muted">Free. Source on GitHub. Your normal swipe stays as it is.</p>
 </header>
 
@@ -192,14 +192,14 @@ footer p { margin-top: 24px; text-align: center; }
 <section class="wrap reveal" id="install">
   <div class="center">
     <h2 class="heading-3">Running in three steps</h2>
-    <p class="lead body-3">Multiverse is not notarized by Apple, because that needs a paid developer membership and the app is free. So macOS asks you once.</p>
+    <p class="lead body-3">Multiverse is signed and notarized by Apple. It needs two permissions to see your trackpad and your Spaces.</p>
   </div>
   <div class="grid steps">
     <div class="card"><div class="n">Step 1</div><h3 class="heading-6">Download and drag</h3><p>Open the disk image and drag Multiverse to Applications.</p></div>
-    <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Allow the first launch</h3><p>Open the app, then go to System Settings, Privacy &amp; Security, scroll to the bottom and click Open Anyway.</p></div>
+    <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Open it</h3><p>Open Multiverse from Applications. macOS asks once whether to open an app downloaded from the internet: click Open.</p></div>
     <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Allow two permissions</h3><p>Screen Recording first, then Device Control and Data Access (Accessibility before macOS 27). Multiverse restarts by itself, and then you hold three fingers on the trackpad and slide.</p></div>
   </div>
-  <div class="brew"><p>Or with <a href="https://brew.sh">Homebrew</a>, then steps 2 and 3:</p>
+  <div class="brew"><p>Or with <a href="https://brew.sh">Homebrew</a>, then step 3:</p>
 <pre><code>brew tap wiciow/multiverse
 brew trust wiciow/multiverse
 brew install --cask multiverse</code></pre></div>
@@ -218,7 +218,7 @@ brew install --cask multiverse</code></pre></div>
     <details><summary class="title-2">How do I switch to a desktop far away on a Mac?</summary><p>macOS offers a swipe per desktop, Mission Control, or Control and a number key if you turn those shortcuts on. Multiverse adds a trackpad gesture for it: hold three fingers, slide along the row of desktops, and lift on the one you want.</p></details>
     <details><summary class="title-2">Does it record my screen?</summary><p>It takes still pictures of your desktops, which is why it asks for Screen Recording. They stay in the app's memory to draw the row. Nothing is written to disk or sent anywhere.</p></details>
     <details><summary class="title-2">Does it send anything over the network?</summary><p>Once a day it asks GitHub whether a newer release exists. Nothing else. An update installs only when you click Install Update in the menu, and only if it is signed with the same key as your copy.</p></details>
-    <details><summary class="title-2">Is it safe to open an app that is not notarized?</summary><p>You can check: the source is public on GitHub and builds with one command. It uses private macOS interfaces for the trackpad and the Dock, so a macOS update can break it, and it cannot go to the App Store. It needs no change to System Integrity Protection.</p></details>
+    <details><summary class="title-2">Is it safe to open?</summary><p>It is signed and notarized by Apple, and you can check it yourself: the source is public on GitHub and builds with one command. It uses private macOS interfaces for the trackpad and the Dock, so a macOS update can break it, and it cannot go to the App Store. It needs no change to System Integrity Protection.</p></details>
     <details><summary class="title-2">Does it work with Interspace?</summary><p>Interspace animates the normal one-desktop swipe, Multiverse adds the long jump. Multiverse tells other apps when it takes a swipe, and an Interspace build that listens stands aside. Until stock Interspace does, set its transition to macOS Default while you use Multiverse.</p></details>
     <details><summary class="title-2">Are the desktops in the row up to date?</summary><p>Yes. When your fingers touch, Multiverse builds each desktop from a fresh capture of its windows, so you see them as they are now, not as you left them. A few windows cannot be captured while their desktop is hidden; those are left out.</p></details>
     <details><summary class="title-2">What does it cost?</summary><p>Nothing. The source is available under the PolyForm Noncommercial license: free to use, read and change for any noncommercial purpose. It is not open source in the OSI sense.</p></details>
@@ -228,7 +228,7 @@ brew install --cask multiverse</code></pre></div>
 <section class="wrap center reveal">
   <h2 class="heading-3">Stop swiping seven times</h2>
   <p class="lead body-3">Free, and your normal swipe keeps working as before.</p>
-  <div class="cta" style="margin-top:32px"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg">Download for Mac</a></div>
+  <div class="cta" style="margin-top:32px"><a class="btn btn-lg" href="https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg">Download for Mac</a></div>
 </section>
 </main>
 

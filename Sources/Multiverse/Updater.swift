@@ -9,6 +9,8 @@ struct Release {
     let version: String
     let dmg: URL
     let page: URL
+    /// The download is the one signed with Developer ID.
+    let isDeveloperID: Bool
 }
 
 enum UpdateError: Error {
@@ -25,33 +27,51 @@ enum UpdateError: Error {
 /// The steps of an update that show nothing. `Updater` calls them and talks to the user.
 enum UpdateInstaller {
     private static let latestReleaseURL = URL(string: "https://api.github.com/repos/WicioW/multiverse/releases/latest")!
-    private static let downloadName = "Multiverse.dmg"
+    /// The notarized download. Each release also has "Multiverse.dmg", signed with the old certificate:
+    /// the updaters of 0.1.15 and before download only that name and trust only that certificate.
+    private static let downloadName = "Multiverse-Installer.dmg"
+    private static let legacyDownloadName = "Multiverse.dmg"
 
-    /// What the signature of a release must be: the identities that scripts/release.sh signs with.
-    /// The download is installed only if it satisfies this. So a release that someone else put on
-    /// GitHub is refused, and a copy that was built from source (it has its own identity) does not
-    /// replace itself with a release. scripts/release.sh checks each build against this line.
-    /// Two identities while releases move to Developer ID: the old self-signed certificate, so that this
-    /// copy still counts as a release, and Apple's Developer ID of team 45NC5FBF8J, for the notarized ones.
-    private static let releaseRequirementText =
-        #"identifier "io.github.wiciow.multiverse" and (certificate leaf = H"b448bef11f87cfded648c1ae65bed05cf087975c" or (anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "45NC5FBF8J"))"#
+    /// The signatures of a release, as scripts/release.sh makes them and checks them against these lines.
+    /// A download is installed only if it has one of them. So a release that someone else put on GitHub is
+    /// refused, and a copy that was built from source (it has its own identity) does not replace itself
+    /// with a release. Legacy: the self-signed certificate of the releases before Developer ID.
+    private static let legacyRequirementText = #"identifier "io.github.wiciow.multiverse" and certificate leaf = H"b448bef11f87cfded648c1ae65bed05cf087975c""#
+    private static let developerIDRequirementText = #"identifier "io.github.wiciow.multiverse" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "45NC5FBF8J""#
 
-    private static let releaseRequirement: SecRequirement? = {
+    private static func requirement(_ text: String) -> SecRequirement? {
         var requirement: SecRequirement?
-        SecRequirementCreateWithString(releaseRequirementText as CFString, [], &requirement)
+        SecRequirementCreateWithString(text as CFString, [], &requirement)
         return requirement
-    }()
+    }
+    private static let releaseRequirement = requirement("(\(legacyRequirementText)) or (\(developerIDRequirementText))")
+    private static let developerIDRequirement = requirement(developerIDRequirementText)
+
+    /// Set by a copy with the old signature just before it installs one signed with Developer ID. macOS then
+    /// asks for the permissions again, and the new copy says why at its first launch.
+    static let movedToDeveloperIDKey = "movedToDeveloperID"
 
     static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
     /// True when this running copy is a release, and not a copy that was built from source.
-    static let isReleaseBuild: Bool = {
+    static let isReleaseBuild = runningCopySatisfies(releaseRequirement)
+    /// True when this running copy has the old signature: it moves to the Developer ID copy of its own version.
+    static let isLegacySigned = runningCopySatisfies(requirement(legacyRequirementText))
+
+    private static func runningCopySatisfies(_ requirement: SecRequirement?) -> Bool {
         var code: SecCode?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code, let releaseRequirement else { return false }
-        return SecCodeCheckValidity(code, [], releaseRequirement) == errSecSuccess
-    }()
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code, let requirement else { return false }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+    }
+
+    /// True when `release` should be offered: a newer one, or the Developer ID copy of this version
+    /// while this copy has the old signature.
+    static func offers(_ release: Release) -> Bool {
+        isNewer(release.version, than: currentVersion)
+            || (isLegacySigned && release.isDeveloperID && release.version == currentVersion)
+    }
 
     static func isNewer(_ version: String, than other: String) -> Bool {
         version.compare(other, options: .numeric) == .orderedDescending
@@ -89,12 +109,15 @@ enum UpdateInstaller {
         guard status == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
             throw UpdateError.noAnswer("GitHub answered with status \(status).")
         }
-        guard let asset = answer.assets.first(where: { $0.name == downloadName }),
+        // Releases from before Developer ID have only the legacy name.
+        guard let asset = answer.assets.first(where: { $0.name == downloadName })
+                ?? answer.assets.first(where: { $0.name == legacyDownloadName }),
               asset.browser_download_url.scheme == "https", asset.browser_download_url.host == "github.com"
         else { throw UpdateError.noDownload }
 
         let tag = answer.tag_name
-        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, dmg: asset.browser_download_url, page: answer.html_url)
+        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, dmg: asset.browser_download_url, page: answer.html_url,
+                       isDeveloperID: asset.name == downloadName)
     }
 
     /// Downloads the disk image of `release` into a new folder that only this user can read.
@@ -156,10 +179,16 @@ enum UpdateInstaller {
             log.error("the download does not have the signature of a release")
             throw UpdateError.notVerified
         }
+        let movesToDeveloperID = isLegacySigned && satisfies(staged, developerIDRequirement)
         let info = NSDictionary(contentsOf: staged.appendingPathComponent("Contents/Info.plist"))
-        guard let version = info?["CFBundleShortVersionString"] as? String, isNewer(version, than: current) else {
+        guard let version = info?["CFBundleShortVersionString"] as? String,
+              isNewer(version, than: current) || (movesToDeveloperID && version == current)
+        else {
             log.error("the download is not newer than this app")
             throw UpdateError.notVerified
+        }
+        if movesToDeveloperID {
+            UserDefaults.standard.set(true, forKey: movedToDeveloperIDKey)
         }
 
         do {
@@ -172,11 +201,15 @@ enum UpdateInstaller {
 
     /// True when the app at `url` is complete, not changed, and has the signature of a release.
     static func isRelease(_ url: URL) -> Bool {
+        satisfies(url, releaseRequirement)
+    }
+
+    private static func satisfies(_ url: URL, _ requirement: SecRequirement?) -> Bool {
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code, let releaseRequirement
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code, let requirement
         else { return false }
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-        return SecStaticCodeCheckValidity(code, flags, releaseRequirement) == errSecSuccess
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
     }
 
     private static func run(_ tool: String, _ arguments: [String]) throws {
@@ -240,7 +273,7 @@ final class Updater {
         guard !isBusy else { return }
         Task { @MainActor in
             guard let release = try? await UpdateInstaller.latestRelease(),
-                  UpdateInstaller.isNewer(release.version, than: UpdateInstaller.currentVersion)
+                  UpdateInstaller.offers(release)
             else { return }
             available = release
             log.notice("update available: \(release.version, privacy: .public)")
@@ -270,14 +303,17 @@ final class Updater {
                 return
             }
             activity = .idle
-            guard let release, UpdateInstaller.isNewer(release.version, than: current) else {
+            guard let release, UpdateInstaller.offers(release) else {
                 inform("Multiverse is up to date", "Version \(current) is the newest version.")
                 return
             }
             available = release
+            let text = release.version == current
+                ? "This version is now signed by Apple. Multiverse downloads it, installs it, and opens again. "
+                    + "macOS then asks once more for Accessibility and Screen Recording."
+                : "You have version \(current). Multiverse downloads the update, installs it, and opens again."
             guard ask(
-                "Multiverse \(release.version) is available",
-                "You have version \(current). Multiverse downloads the update, installs it, and opens again.",
+                "Multiverse \(release.version) is available", text,
                 confirm: "Install Update", cancel: "Not Now"
             ) else { return }
             install(release)

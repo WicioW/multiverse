@@ -50,20 +50,16 @@ last is seven swipes and seven animations. Multiverse adds a second gesture for 
 Requires macOS 14 or later. Tested on macOS 27 with Apple Silicon and a built-in trackpad; the Intel
 build is untested.
 
-1. Download [Multiverse.dmg](https://github.com/WicioW/multiverse/releases/latest/download/Multiverse.dmg)
+1. Download [Multiverse-Installer.dmg](https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg)
    (always the latest [release](../../releases/latest)), open it and drag `Multiverse.app` to
    `Applications`.
-2. Open it. Multiverse is not notarized by Apple, so macOS blocks the first launch. Go to
-   **System Settings → Privacy & Security**, scroll to the bottom (**Security**) and click
-   **Open Anyway**. Or, in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Multiverse.app
-   ```
+2. Open it. Multiverse is signed and notarized by Apple: macOS asks once whether to open an app
+   downloaded from the internet. Click **Open**.
 3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)): first
    **Screen & System Audio Recording**, then **Device Control and Data Access** (called Accessibility
    before macOS 27). Multiverse restarts by itself when it gets the second one, and then both work.
 
-Or with [Homebrew](https://brew.sh) (steps 2 and 3 still apply):
+Or with [Homebrew](https://brew.sh) (step 3 still applies):
 ```bash
 brew tap wiciow/multiverse
 brew trust wiciow/multiverse
@@ -146,9 +142,10 @@ windows on each, and a synthetic Dock swipe event whose format comes from macOS 
 changes to System Integrity Protection, but a macOS update can break it, and it cannot go to the
 App Store.
 
-### Why does macOS block the first launch?
-Notarization needs a paid Apple Developer Program membership, and Multiverse is free. Allow it once
-with **Open Anyway**.
+### After an update, Multiverse asks for its permissions again
+From 0.1.16 Multiverse is signed and notarized by Apple. macOS treats that copy as a new app, so after
+the update from an earlier version it asks once more for both permissions. If Multiverse already shows
+as on in System Settings, turn it off and on again.
 
 ### A window is missing from a thumbnail
 Some windows cannot be captured while their Space is not on screen, and an app can ask not to be

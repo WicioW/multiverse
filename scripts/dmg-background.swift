@@ -115,12 +115,15 @@ func render(scale: CGFloat, to path: String) {
             .font: font, .foregroundColor: NSColor(white: white, alpha: 1)])
     }
     text("First launch", 238, size: 15, weight: .semibold)
-    let steps: [(String, String)] = [
+    // `notarized` as the second argument: macOS opens the app with no Open Anyway step.
+    let notarized = CommandLine.arguments.dropFirst(2).first == "notarized"
+    var steps: [(String, String)] = [
         ("Drag Multiverse to Applications and open it.", ""),
         ("macOS can't verify the app: click Done, then go to", "System Settings → Privacy & Security, scroll down, Open Anyway."),
         ("In System Settings → Privacy & Security turn Multiverse on in", "Screen & System Audio Recording, then Device Control and Data Access."),
         ("Multiverse restarts by itself.", "Then hold three fingers on the trackpad, and slide."),
     ]
+    if notarized { steps.remove(at: 1) }
     var line: CGFloat = 266
     for (n, step) in steps.enumerated() {
         text("\(n + 1)", line, size: 13, weight: .semibold, white: 0.55)
@@ -132,7 +135,9 @@ func render(scale: CGFloat, to path: String) {
         }
         line += 6
     }
-    text("Multiverse isn't notarized by Apple. Its code is open: github.com/WicioW/multiverse", 446, size: 11, white: 0.5)
+    text(notarized ? "Multiverse is notarized by Apple. Its code is open: github.com/WicioW/multiverse"
+                   : "Multiverse isn't notarized by Apple. Its code is open: github.com/WicioW/multiverse",
+         446, size: 11, white: 0.5)
 
     try! NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
 }

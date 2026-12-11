@@ -19,6 +19,7 @@ SHA=$(curl -fsSL "https://github.com/WicioW/multiverse/releases/download/v$VERSI
 mkdir -p dist
 gh api "$FILE" --jq .content | base64 -d \
     | sed -E -e "s/^  version \"[^\"]*\"/  version \"$VERSION\"/" -e "s/^  sha256 \"[^\"]*\"/  sha256 \"$SHA\"/" \
+        | perl -0pe 's/\n\n  caveats <<~EOS.*?\n  EOS\n/\n/s' \
     > dist/multiverse.rb
 grep -q "version \"$VERSION\"" dist/multiverse.rb && grep -q "sha256 \"$SHA\"" dist/multiverse.rb \
     || { echo "The cask has no version or sha256 line to change." >&2; exit 1; }

@@ -72,6 +72,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         hasTrackpad = MultitouchMonitor.shared.start()
 
+        // The first launch after the move from the old signature to Developer ID: macOS sees a new app and
+        // forgot both permissions. Say so before its own prompts appear.
+        if UserDefaults.standard.bool(forKey: UpdateInstaller.movedToDeveloperIDKey) {
+            UserDefaults.standard.removeObject(forKey: UpdateInstaller.movedToDeveloperIDKey)
+            if !(AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()) {
+                let alert = NSAlert()
+                alert.messageText = "Allow Multiverse again"
+                alert.informativeText = "Multiverse is now signed and notarized by Apple. macOS treats it as a new app, "
+                    + "so it needs Accessibility and Screen Recording once more. If Multiverse already shows as on in "
+                    + "System Settings, turn it off and on again."
+                alert.addButton(withTitle: "Open Settings")
+                alert.addButton(withTitle: "Later")
+                NSApp.activate(ignoringOtherApps: true)
+                if alert.runModal() == .alertFirstButtonReturn {
+                    settingsWindow.show()
+                }
+            }
+        }
+
         // Both prompts appear one time. The timer below sees the result.
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(prompt)
