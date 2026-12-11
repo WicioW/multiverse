@@ -98,6 +98,19 @@ installs without that click, and an update keeps your permissions.
 
 Without both, Multiverse does nothing and the normal swipe works as before.
 
+## Compared with other ways to switch Spaces
+
+| | How you get to a Space five steps away | What you see on the way |
+|---|---|---|
+| Three-finger swipe (macOS) | Five swipes | Each Space slides past |
+| Mission Control | Swipe up, find the Space at the top, click it | Small thumbnails of all Spaces |
+| Control-number shortcuts (macOS) | One key, once turned on in Keyboard Shortcuts | Nothing; you need to know the number |
+| [InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher) | The same switches, instant | No animation |
+| [Interspace](https://github.com/cnrad/interspace) | Five swipes, with its own animation | Each Space, one at a time |
+| Multiverse | One hold, one slide | A row of all Spaces, the chosen one large |
+
+They work side by side: Multiverse adds a gesture and leaves the normal swipe alone.
+
 ## With Interspace
 
 [Interspace](https://github.com/cnrad/interspace) replaces the animation of the normal Space swipe.
@@ -154,9 +167,20 @@ captured at all. Multiverse leaves those out, so the thumbnail shows the wallpap
 Choose **Quit** from the menu and open Multiverse again. The app writes a short diagnostic line to
 the system log once a minute; this shows them:
 ```bash
-log show --last 1h --predicate 'subsystem == "io.github.wiciow.multiverse"' --style compact
+/usr/bin/log show --last 1h --predicate 'subsystem == "io.github.wiciow.multiverse"' --style compact
 ```
 Please attach that to an [issue](../../issues).
+
+### How do I uninstall Multiverse?
+Choose **Quit** from the menu, move Multiverse from Applications to the Trash, then remove its
+settings and its entries in the privacy list:
+```bash
+defaults delete io.github.wiciow.multiverse
+tccutil reset Accessibility io.github.wiciow.multiverse
+tccutil reset ScreenCapture io.github.wiciow.multiverse
+```
+With Homebrew, `brew uninstall --zap --cask multiverse` removes the app and its settings; the two
+`tccutil` lines are still needed for the privacy list.
 
 ### Known limits
 - One display at a time: the row shows the Spaces of the display under the pointer.
