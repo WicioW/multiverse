@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 import ApplicationServices
 import CDockSwipe
 import os
@@ -38,9 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow.showGuide = { [weak self] in self?.guideWindow.start() }
         guideWindow.statusButton = statusItem?.button
         updater.relaunch = { [weak self] in self?.relaunch() }
-        updater.availableChanged = { [weak self] in
-            self?.statusItem?.button?.image = MenuBarIcon.image(updateAvailable: self?.updater.available != nil)
-        }
+        updater.availableChanged = { [weak self] in self?.refreshIcon() }
+        settingsWindow.permissions.openAccessibility = { [weak self] in self?.openAccessibilitySettings() }
+        settingsWindow.permissions.openScreenRecording = { [weak self] in self?.openScreenRecordingSettings() }
         updater.startChecking()
 
         // Open at login is on by default. This runs one time, so a later choice in the menu stays.
@@ -72,22 +73,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         hasTrackpad = MultitouchMonitor.shared.start()
 
-        // The first launch after the move from the old signature to Developer ID: macOS sees a new app and
-        // forgot both permissions. Say so before its own prompts appear.
+        // A permission that is missing although the user gave it: macOS keeps the entries of the old signatures
+        // ("Multiverse" in the list, with the old signature behind it). While such an entry exists, macOS does not
+        // ask again, and turning it on does nothing for this copy. So this copy removes its own entries for the
+        // missing permissions, once, and macOS then asks as for a new app. A missing permission means no gesture
+        // tap exists, so nothing is held when the entry goes.
+        let hadAccessibility = AXIsProcessTrusted(), hadScreenRecording = CGPreflightScreenCaptureAccess()
+        if UpdateInstaller.isDeveloperIDSigned, !(hadAccessibility && hadScreenRecording),
+           !UserDefaults.standard.bool(forKey: Self.oldPermissionsResetKey) {
+            UserDefaults.standard.set(true, forKey: Self.oldPermissionsResetKey)
+            if !hadAccessibility { resetPermission("Accessibility") }
+            if !hadScreenRecording { resetPermission("ScreenCapture") }
+        }
+        // The first launch after the move from the old signature to Developer ID: say why macOS asks again.
         if UserDefaults.standard.bool(forKey: UpdateInstaller.movedToDeveloperIDKey) {
             UserDefaults.standard.removeObject(forKey: UpdateInstaller.movedToDeveloperIDKey)
-            if !(AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()) {
+            if !(hadAccessibility && hadScreenRecording) {
                 let alert = NSAlert()
                 alert.messageText = "Allow Multiverse again"
-                alert.informativeText = "Multiverse is now signed and notarized by Apple. macOS treats it as a new app, "
-                    + "so it needs Accessibility and Screen Recording once more. If Multiverse already shows as on in "
-                    + "System Settings, turn it off and on again."
-                alert.addButton(withTitle: "Open Settings")
-                alert.addButton(withTitle: "Later")
+                alert.informativeText = "Multiverse is now signed and notarized by Apple, so macOS asks once more "
+                    + "for its two permissions. Turn Multiverse on in the windows that open next. "
+                    + (hadScreenRecording ? "" : Self.screenRecordingHelp)
+                alert.addButton(withTitle: "Continue")
                 NSApp.activate(ignoringOtherApps: true)
-                if alert.runModal() == .alertFirstButtonReturn {
-                    settingsWindow.show()
-                }
+                alert.runModal()
+                if !hadScreenRecording { showScreenRecordingSettings() }
             }
         }
 
@@ -95,7 +105,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(prompt)
         if !CGPreflightScreenCaptureAccess() {
+            // A menu bar app is never in front, and macOS may then refuse the prompt without showing it.
+            NSApp.activate(ignoringOtherApps: true)
             CGRequestScreenCaptureAccess()
+            // macOS shows that prompt only the first time an app ever asks: after its entry was removed (a new
+            // signature, or tccutil) the call does nothing, and Multiverse would not even be in the list to turn on.
+            // A real request for the windows always puts it in the list and shows the system's own window.
+            SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { [weak self] _, error in
+                self?.log.notice("screen recording asked through ScreenCaptureKit: \(error == nil ? "allowed" : "not allowed", privacy: .public)")
+            }
         }
 
         // macOS posts this (undocumented) notice when the Accessibility list changes, for any app, and does not
@@ -136,6 +154,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.onBusyChanged?(false)
     }
 
+    private static let oldPermissionsResetKey = "oldPermissionsReset"
+
+    /// Removes this app's entries for `service` from the privacy list (tccutil, no admin needed for its own).
+    private func resetPermission(_ service: String) {
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        tool.arguments = ["reset", service, Bundle.main.bundleIdentifier ?? "io.github.wiciow.multiverse"]
+        tool.standardOutput = FileHandle.nullDevice
+        tool.standardError = FileHandle.nullDevice
+        do {
+            try tool.run()
+            tool.waitUntilExit()
+            log.notice("reset old \(service, privacy: .public) entries: \(tool.terminationStatus)")
+        } catch {
+            log.error("tccutil: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Turns the row on only when every part it needs works.
     private func evaluate() {
         hasAccessibility = AXIsProcessTrusted()
@@ -162,8 +198,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // The first time everything works: how to use it, now that it can be tried.
             guideWindow.showOnce()
         }
-        statusItem?.button?.appearsDisabled = !active
+        settingsWindow.permissions.accessibility = hasAccessibility
+        settingsWindow.permissions.screenRecording = hasScreenRecording
+        refreshIcon()
         updatePolling()
+    }
+
+    /// Orange while a permission is missing, blue while an update waits, dimmed while nothing else works.
+    private func refreshIcon() {
+        let needsPermission = !(hasAccessibility && hasScreenRecording)
+        statusItem?.button?.image = MenuBarIcon.image(
+            needsPermission ? .needsPermission : updater.available != nil ? .updateAvailable : .normal)
+        statusItem?.button?.appearsDisabled = !needsPermission && !controller.isEnabled
     }
 
     /// `evaluate` runs every 2 s only while something is missing: a permission not given yet, or no trackpad.
@@ -215,6 +261,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         evaluate()
         menu.removeAllItems()
+        var problems: [NSMenuItem] = []
+        if !hasAccessibility {
+            problems.append(actionItem("Allow Device Control and Data Access…", #selector(openAccessibilitySettings)))
+        }
+        if !hasScreenRecording {
+            problems.append(actionItem("Allow Screen Recording…", #selector(openScreenRecordingSettings)))
+        }
+        if !hasTrackpad {
+            problems.append(infoItem("No trackpad found"))
+        }
+        if !Spaces.isAvailable {
+            problems.append(infoItem("Space list is not available on this macOS version"))
+        }
+        if hasAccessibility, tapFailed {
+            problems.append(infoItem("Gestures could not start"))
+        }
+        if !problems.isEmpty {
+            // At the top, so the orange icon leads straight to what is wrong.
+            let missing = [hasAccessibility, hasScreenRecording].filter { !$0 }.count
+            let header = infoItem(missing > 0
+                ? "Multiverse needs \(missing == 1 ? "one more permission" : "two permissions") to work:"
+                : "Multiverse can't work right now:")
+            header.image = Self.symbol("exclamationmark.triangle.fill", color: .systemOrange)
+            menu.addItem(header)
+            problems.forEach(menu.addItem)
+            if !hasAccessibility || !hasScreenRecording || tapFailed {
+                menu.addItem(actionItem("Relaunch Multiverse", #selector(relaunch)))
+            }
+            menu.addItem(.separator())
+        }
+
 
         let update = actionItem(updater.menuTitle, #selector(updateAction))
         update.isEnabled = !updater.isBusy
@@ -239,30 +316,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let login = actionItem("Open at Login", #selector(toggleOpensAtLogin))
         login.state = opensAtLogin ? .on : .off
         menu.addItem(login)
-
-        var problems: [NSMenuItem] = []
-        if !hasAccessibility {
-            problems.append(actionItem("Allow Device Control and Data Access…", #selector(openAccessibilitySettings)))
-        }
-        if !hasScreenRecording {
-            problems.append(actionItem("Allow Screen Recording…", #selector(openScreenRecordingSettings)))
-        }
-        if !hasTrackpad {
-            problems.append(infoItem("No trackpad found"))
-        }
-        if !Spaces.isAvailable {
-            problems.append(infoItem("Space list is not available on this macOS version"))
-        }
-        if hasAccessibility, tapFailed {
-            problems.append(infoItem("Gestures could not start"))
-        }
-        if !problems.isEmpty {
-            menu.addItem(.separator())
-            problems.forEach(menu.addItem)
-            if !hasAccessibility || !hasScreenRecording || tapFailed {
-                menu.addItem(actionItem("Relaunch Multiverse", #selector(relaunch)))
-            }
-        }
 
         menu.addItem(.separator())
         let support = actionItem("Support on Ko-fi…", #selector(openSupport))
@@ -333,6 +386,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openScreenRecordingSettings() {
+        let alert = NSAlert()
+        alert.messageText = "Turn on Multiverse in Screen & System Audio Recording"
+        alert.informativeText = Self.screenRecordingHelp
+        alert.addButton(withTitle: "Open Settings")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            showScreenRecordingSettings()
+        }
+    }
+
+    /// macOS 26 and later often do not ask for Screen Recording and leave the app out of the list,
+    /// even after a reset. Then the only way is the + button, so say so.
+    private static let screenRecordingHelp = "If Multiverse is not in the list, click + below the list, "
+        + "choose Multiverse in Applications, and turn it on."
+
+    private func showScreenRecordingSettings() {
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
     }
 

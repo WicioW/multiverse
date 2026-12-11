@@ -7,10 +7,12 @@ final class SettingsWindowController {
     private var window: NSWindow?
     /// Starts the step-by-step guide again.
     var showGuide: () -> Void = {}
+    /// Which permissions Multiverse has; AppDelegate keeps it current.
+    let permissions = Permissions()
 
     func show() {
         if window == nil {
-            let hosting = NSHostingController(rootView: SettingsView(settings: AppSettings.shared, showGuide: { [weak self] in self?.showGuide() }))
+            let hosting = NSHostingController(rootView: SettingsView(settings: AppSettings.shared, permissions: permissions, showGuide: { [weak self] in self?.showGuide() }))
             let window = NSWindow(contentViewController: hosting)
             window.title = "Multiverse Settings"
             window.styleMask = [.titled, .closable]
@@ -25,6 +27,14 @@ final class SettingsWindowController {
 
     /// The view the guide's arrows point into, with the frames `GuideAnchors` holds.
     var contentView: NSView? { window?.contentView }
+}
+
+/// The two permissions, shown at the top of the settings while one is missing.
+final class Permissions: ObservableObject {
+    @Published var accessibility = true
+    @Published var screenRecording = true
+    var openAccessibility: () -> Void = {}
+    var openScreenRecording: () -> Void = {}
 }
 
 /// The parts of the settings the guide points at.
@@ -53,10 +63,26 @@ extension View {
 private struct SettingsView: View {
     static let space = "settings"
     @ObservedObject var settings: AppSettings
+    @ObservedObject var permissions: Permissions
     let showGuide: () -> Void
 
     var body: some View {
         Form {
+            if !(permissions.accessibility && permissions.screenRecording) {
+                Section {
+                    PermissionRow(title: "Screen & System Audio Recording", granted: permissions.screenRecording,
+                                  open: permissions.openScreenRecording)
+                    PermissionRow(title: "Device Control and Data Access", granted: permissions.accessibility,
+                                  open: permissions.openAccessibility)
+                } header: {
+                    Text("Permissions")
+                } footer: {
+                    Text("Multiverse does nothing until both are on.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section("Gesture type") {
                 HStack(spacing: 12) {
                     ModeChoice(title: "Drag", text: "The row follows your fingers.", joystick: false,
@@ -118,6 +144,26 @@ private struct SettingsView: View {
         .coordinateSpace(name: Self.space)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct PermissionRow: View {
+    let title: String
+    let granted: Bool
+    let open: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(granted ? .green : .orange)
+            Text(title)
+            Spacer()
+            if granted {
+                Text("On").foregroundStyle(.secondary)
+            } else {
+                Button("Turn On…", action: open)
+            }
+        }
     }
 }
 

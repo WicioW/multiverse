@@ -144,8 +144,8 @@ App Store.
 
 ### After an update, Multiverse asks for its permissions again
 From 0.1.16 Multiverse is signed and notarized by Apple. macOS treats that copy as a new app, so after
-the update from an earlier version it asks once more for both permissions. If Multiverse already shows
-as on in System Settings, turn it off and on again.
+the update from an earlier version it asks once more for both permissions: turn Multiverse on in the
+windows that open. Multiverse clears its old entries in the list itself, so there is only one to turn on.
 
 ### A window is missing from a thumbnail
 Some windows cannot be captured while their Space is not on screen, and an app can ask not to be

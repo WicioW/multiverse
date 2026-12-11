@@ -59,6 +59,8 @@ enum UpdateInstaller {
     static let isReleaseBuild = runningCopySatisfies(releaseRequirement)
     /// True when this running copy has the old signature: it moves to the Developer ID copy of its own version.
     static let isLegacySigned = runningCopySatisfies(requirement(legacyRequirementText))
+    /// True when this running copy is signed with Developer ID.
+    static let isDeveloperIDSigned = runningCopySatisfies(developerIDRequirement)
 
     private static func runningCopySatisfies(_ requirement: SecRequirement?) -> Bool {
         var code: SecCode?
