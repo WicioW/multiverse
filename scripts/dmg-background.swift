@@ -135,7 +135,7 @@ func render(scale: CGFloat, to path: String) {
         }
         line += 6
     }
-    text(notarized ? "Multiverse is notarized by Apple. Its code is open: github.com/WicioW/multiverse"
+    text(notarized ? "Its code is open: github.com/WicioW/multiverse"
                    : "Multiverse isn't notarized by Apple. Its code is open: github.com/WicioW/multiverse",
          446, size: 11, white: 0.5)
 

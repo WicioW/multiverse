@@ -53,8 +53,7 @@ build is untested.
 1. Download [Multiverse-Installer.dmg](https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg)
    (always the latest [release](../../releases/latest)), open it and drag `Multiverse.app` to
    `Applications`.
-2. Open it. Multiverse is signed and notarized by Apple: macOS asks once whether to open an app
-   downloaded from the internet. Click **Open**.
+2. Open it. macOS asks once whether to open an app downloaded from the internet. Click **Open**.
 3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)): first
    **Screen & System Audio Recording**, then **Device Control and Data Access** (called Accessibility
    before macOS 27). Multiverse restarts by itself when it gets the second one, and then both work.
@@ -87,7 +86,7 @@ again.
 
 The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
 release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
-checks that it is signed with the same key as this copy, replaces the app and restarts it. Nothing
+checks that it is a signed release of Multiverse, replaces the app and restarts it. Nothing
 installs without that click, and an update keeps your permissions.
 
 ## Permissions
@@ -177,8 +176,10 @@ scripts/bundle.sh          # builds build/Multiverse.app
 ```
 
 A copy built from source has your Mac's signature, so it does not install releases; build again to
-update. A release (`dist/Multiverse-<version>.dmg` + SHA-256; `--publish` also creates the GitHub
-release and points the Homebrew cask at it with `scripts/update-cask.sh`) must be signed with the release key:
+update. A release builds two disk images of the same app: `Multiverse-Installer.dmg`, signed with Developer ID
+and notarized (the download, Homebrew and the updater), and `Multiverse.dmg`, signed with the older
+release key for copies before 0.1.16. It needs both identities on the Mac; `--publish` also creates the
+GitHub release and points the Homebrew cask at it with `scripts/update-cask.sh`:
 
 ```bash
 scripts/release.sh 0.1.0 --publish
