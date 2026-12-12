@@ -82,7 +82,7 @@ final class GuideWindowController {
         NSApp.activate(ignoringOtherApps: true)
 
         if let anchor = step.anchor, let settings {
-            settings.show()
+            settings.show(general: true)
             // Give a window that just opened time to lay out, so the anchor has its frame.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 guard let self, self.popover === popover, let content = settings.contentView else { return }

@@ -44,8 +44,8 @@ last is seven swipes and seven animations. Multiverse adds a second gesture for 
 
 ## Install
 
-Requires macOS 14 or later. Tested on macOS 27 with Apple Silicon and a built-in trackpad; the Intel
-build is untested.
+Requires macOS 14 or later. It should work on all of them, but so far it has been tested only on
+macOS 27 with Apple Silicon and a built-in trackpad; the Intel build is untested.
 
 1. Download [Multiverse-Installer.dmg](https://github.com/WicioW/multiverse/releases/latest/download/Multiverse-Installer.dmg)
    (always the latest [release](../../releases/latest)), open it and drag `Multiverse.app` to
@@ -161,12 +161,10 @@ Some windows cannot be captured while their Space is not on screen, and an app c
 captured at all. Multiverse leaves those out, so the thumbnail shows the wallpaper in their place.
 
 ### The gesture stopped working
-Choose **Quit** from the menu and open Multiverse again. The app writes a short diagnostic line to
-the system log once a minute; this shows them:
-```bash
-/usr/bin/log show --last 1h --predicate 'subsystem == "io.github.wiciow.multiverse"' --style compact
-```
-Please attach that to an [issue](../../issues).
+Choose **Quit** from the menu and open Multiverse again. If it still does not work, open
+**Settings → Troubleshooting**, click **Show in Finder** next to the log, and attach `Multiverse.log`
+to an [issue](../../issues). The log holds what Multiverse did in the last 3 days, with app names but
+no pictures and no window titles.
 
 ### How do I uninstall Multiverse?
 Choose **Quit** from the menu, move Multiverse from Applications to the Trash, then remove its
@@ -178,6 +176,10 @@ tccutil reset ScreenCapture io.github.wiciow.multiverse
 ```
 With Homebrew, `brew uninstall --zap --cask multiverse` removes the app and its settings; the two
 `tccutil` lines are still needed for the privacy list.
+
+### Can I use it at work?
+Yes. You may use Multiverse for yourself, at home or on your work Mac. Selling it, or shipping it
+with a product or to your company's Macs, needs my permission first: open an issue and ask.
 
 ### Known limits
 - One display at a time: the row shows the Spaces of the display under the pointer.
@@ -230,6 +232,7 @@ unlock features or buy priority for issues.
 
 [PolyForm Noncommercial 1.0.0](LICENSE): Multiverse is source-available, not open source in the OSI
 sense. You may read, change and use it for any noncommercial purpose (personal use, study, hobby
-projects, charities, schools). Selling it or using it commercially needs the author's permission:
+projects, charities, schools). On top of that license, I allow anyone to use it for themselves on a
+work Mac. Selling it, or shipping it with a product or to a company's Macs, needs my permission:
 open an issue. The parts that come from Interspace stay under the MIT License in
 [LICENSE-interspace](LICENSE-interspace).

@@ -5,28 +5,45 @@ import SwiftUI
 /// Every change applies at once (AppSettings saves it), so there is no OK button.
 final class SettingsWindowController {
     private var window: NSWindow?
+    private var tabs: NSTabViewController?
+    private var general: NSViewController?
     /// Starts the step-by-step guide again.
     var showGuide: () -> Void = {}
     /// Which permissions Multiverse has; AppDelegate keeps it current.
     let permissions = Permissions()
 
-    func show() {
+    /// `general` opens the General tab, for the guide that points into it.
+    func show(general showGeneral: Bool = false) {
         if window == nil {
-            let hosting = NSHostingController(rootView: SettingsView(settings: AppSettings.shared, permissions: permissions, showGuide: { [weak self] in self?.showGuide() }))
-            let window = NSWindow(contentViewController: hosting)
-            window.title = "Multiverse Settings"
+            let general = NSHostingController(rootView: SettingsView(settings: AppSettings.shared, permissions: permissions, showGuide: { [weak self] in self?.showGuide() }))
+            general.sizingOptions = [.preferredContentSize]
+            general.title = "General"
+            let troubleshooting = NSHostingController(rootView: TroubleshootingView())
+            troubleshooting.sizingOptions = [.preferredContentSize]
+            troubleshooting.title = "Troubleshooting"
+            let tabs = NSTabViewController()
+            tabs.tabStyle = .toolbar
+            for (controller, symbol) in [(general as NSViewController, "gearshape"), (troubleshooting, "ladybug")] {
+                let item = NSTabViewItem(viewController: controller)
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: controller.title)
+                tabs.addTabViewItem(item)
+            }
+            let window = NSWindow(contentViewController: tabs)
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
+            self.tabs = tabs
+            self.general = general
         }
+        if showGeneral { tabs?.selectedTabViewItemIndex = 0 }
         // Multiverse has no Dock icon: bring it forward, or the window opens behind the front app.
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
 
     /// The view the guide's arrows point into, with the frames `GuideAnchors` holds.
-    var contentView: NSView? { window?.contentView }
+    var contentView: NSView? { general?.view }
 }
 
 /// The two permissions, shown at the top of the settings while one is missing.
@@ -162,6 +179,78 @@ private struct PermissionRow: View {
                 Text("On").foregroundStyle(.secondary)
             } else {
                 Button("Turn On…", action: open)
+            }
+        }
+    }
+}
+
+/// What Multiverse logged in the last days, as a file to attach to a bug report, and the way to report one.
+private struct TroubleshootingView: View {
+    /// A class, not @State: the Command Line Tools have no SwiftUI macros.
+    final class Status: ObservableObject {
+        @Published var busy = false
+        @Published var copied = false
+    }
+    @StateObject private var status = Status()
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    Label("Multiverse.log", systemImage: "doc.text")
+                    Spacer()
+                    if status.busy { ProgressView().controlSize(.small) }
+                    Button("Show in Finder") { save { NSWorkspace.shared.activateFileViewerSelecting([$0]) } }
+                    Button(status.copied ? "Copied" : "Copy") {
+                        save { url in
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString((try? String(contentsOf: url, encoding: .utf8)) ?? "", forType: .string)
+                            status.copied = true
+                        }
+                    }
+                }
+                .disabled(status.busy)
+            } header: {
+                Text("Log")
+            } footer: {
+                Text("What Multiverse did in the last 3 days: gestures, permissions, updates. It stays on this Mac. "
+                    + "It holds app names, no pictures and no window titles.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Text("Something doesn't work?").foregroundStyle(.secondary)
+                    Spacer()
+                    Link("Report a Problem", destination: URL(string: "https://github.com/WicioW/multiverse/issues/new")!)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Writes the log to ~/Library/Logs/Multiverse.log. It is read from the system log on demand,
+    /// so Multiverse writes nothing while it runs.
+    private func save(then done: @escaping (URL) -> Void) {
+        let status = status
+        status.busy = true
+        status.copied = false
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Multiverse.log")
+        DispatchQueue.global(qos: .userInitiated).async {
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+            process.arguments = ["show", "--last", "3d", "--style", "compact",
+                                 "--predicate", "subsystem == \"io.github.wiciow.multiverse\""]
+            process.standardOutput = try? FileHandle(forWritingTo: url)
+            try? process.run()
+            process.waitUntilExit()
+            DispatchQueue.main.async {
+                status.busy = false
+                done(url)
             }
         }
     }
