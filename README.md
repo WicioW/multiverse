@@ -19,7 +19,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/hero.png" width="800" alt="A row of macOS desktops over a blurred desktop. The one under the three fingers on the trackpad is large and labeled Music; its neighbors, Notes and Messages · Slack, are smaller and darker">
+  <a href="https://wiciow.github.io/multiverse/">
+    <img src="docs/readme/demo.gif" width="800" alt="Three fingers rest on the trackpad while a ring fills, the desktop fans out into a row, the fingers slide from desktop 2 to desktop 7, and after the lift desktop 7 grows to full screen"></a>
 </p>
 
 macOS moves one Space per three-finger swipe. With eight desktops, getting from the first to the
@@ -37,10 +38,6 @@ last is seven swipes and seven animations. Multiverse adds a second gesture for 
   [Interspace](#with-interspace)), so nothing changes in the gesture you already use
 - **Pictures stay on your Mac**: the thumbnails are kept in memory, never saved or sent
 - Lives in the menu bar, no Dock icon
-
-<p align="center">
-  <img src="docs/readme/demo.gif" width="800" alt="Three fingers rest on the trackpad while a ring fills, the desktop fans out into a row, the fingers slide from desktop 2 to desktop 7, and after the lift desktop 7 grows to full screen">
-</p>
 
 > The pictures here are rendered with the app's own layout code (`scripts/readme/shots.swift`),
 > with made-up desktops, not captured from a real screen.
