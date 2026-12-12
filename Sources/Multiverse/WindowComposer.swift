@@ -26,6 +26,12 @@ enum WindowComposer {
     /// composition then draws only wallpapers. A window rarely moves, so its last good answer stands in.
     private static var knownWindows: [UInt32: Known] = [:]
 
+    /// Some apps (Fork, for one) stop drawing a window while its Space is off screen, so its capture fails
+    /// there. For those windows only, the last good picture stands in: taken while the window was on screen,
+    /// kept in memory, forgotten when the window closes.
+    private static var failing: Set<UInt32> = []
+    private static var lastPictures: [UInt32: CGImage] = [:]
+
     private struct Known {
         let frame: CGRect
         let spaces: [UInt64]
@@ -36,6 +42,15 @@ enum WindowComposer {
         let number: UInt32
         let frame: CGRect // global, top-left origin, in points
         let owner: String
+    }
+
+    private static func capture(_ number: UInt32) -> CGImage? {
+        let ignoreFraming: UInt32 = 1 << 0
+        let nominalResolution: UInt32 = 1 << 4
+        let includingWindow: UInt32 = 1 << 3
+        guard let image = windowListImage?(.null, includingWindow, number, ignoreFraming | nominalResolution)?
+            .takeRetainedValue(), image.width > 1 else { return nil }
+        return image
     }
 
     /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
@@ -102,10 +117,17 @@ enum WindowComposer {
             }
             // Windows that are gone are forgotten.
             knownWindows = fresh
+            failing.formIntersection(fresh.keys)
+            lastPictures = lastPictures.filter { fresh[$0.key] != nil }
+            // A failing window on the Space on screen can be captured now: keep that picture for later.
+            for number in failing where !(fresh[number]?.spaces.contains(where: spaceIDs.contains) ?? true) {
+                if let image = capture(number) { lastPictures[number] = image }
+            }
 
             var result: [UInt64: Snapshot] = [:]
             var captured = 0
             var missed: [String] = []
+            var pictured = 0
             for space in spaceIDs {
                 guard let context = CGContext(
                     data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
@@ -120,12 +142,15 @@ enum WindowComposer {
                 }
                 // Back to front.
                 for item in (bySpace[space] ?? []).reversed() {
-                    let ignoreFraming: UInt32 = 1 << 0
-                    let nominalResolution: UInt32 = 1 << 4
-                    let includingWindow: UInt32 = 1 << 3
-                    guard let image = windowListImage?(.null, includingWindow, item.number, ignoreFraming | nominalResolution)?
-                        .takeRetainedValue(), image.width > 1
-                    else {
+                    let image: CGImage
+                    if let fresh = capture(item.number) {
+                        image = fresh
+                        if failing.contains(item.number) { lastPictures[item.number] = fresh }
+                    } else if let last = lastPictures[item.number] {
+                        image = last
+                        pictured += 1
+                    } else {
+                        failing.insert(item.number)
                         missed.append(item.owner)
                         continue
                     }
@@ -158,7 +183,7 @@ enum WindowComposer {
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
             DispatchQueue.main.async {
                 let names = missed.isEmpty ? "" : ": " + missed.joined(separator: ", ")
-                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms; listed \(windows.count), layer 0 \(layer0), with a Space \(withSpace); left out: hidden \(hidden), small \(small), off display \(offDisplay), no Space \(noSpace); remembered \(remembered)")
+                log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms; listed \(windows.count), layer 0 \(layer0), with a Space \(withSpace); left out: hidden \(hidden), small \(small), off display \(offDisplay), no Space \(noSpace); remembered \(remembered), last pictures \(pictured)")
                 completion(result, captured + missed.count)
             }
         }
