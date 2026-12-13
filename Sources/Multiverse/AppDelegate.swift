@@ -154,6 +154,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.onBusyChanged?(false)
     }
 
+    /// After Screen Recording is turned on, System Settings quits Multiverse and macOS opens it again
+    /// ("Quit & Reopen"). Once, on 13 Dec, the reopen never came. So Multiverse asks to be opened again
+    /// itself: plain `open` starts no second copy, and the copy macOS opens later sees this one and exits.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if !hasScreenRecording, let event = NSAppleEventManager.shared().currentAppleEvent,
+           event.eventClass == kCoreEventClass, event.eventID == kAEQuitApplication,
+           let pid = event.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value,
+           Self.isSystemSettings(pid) {
+            log.notice("quit by System Settings without Screen Recording: opening again")
+            let opener = Process()
+            opener.executableURL = URL(fileURLWithPath: "/bin/sh")
+            opener.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+            try? opener.run()
+        }
+        return .terminateNow
+    }
+
+    /// The quit comes from the Privacy & Security pane, an extension of System Settings, not from the app.
+    private static func isSystemSettings(_ pid: pid_t) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        let path = String(cString: buffer)
+        return path.contains("/SecurityPrivacyExtension.appex/") || path.contains("/System Settings.app/")
+    }
+
     private static let oldPermissionsResetKey = "oldPermissionsReset"
 
     /// Removes this app's entries for `service` from the privacy list (tccutil, no admin needed for its own).
