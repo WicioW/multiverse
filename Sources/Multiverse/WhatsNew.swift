@@ -3,7 +3,8 @@ import SwiftUI
 
 /// What is new in each version: a bubble at the menu bar icon, shown once on the first launch of a new version
 /// (not after a fresh install, where the guide shows), and from the menu. The text is in the app, so it works
-/// with no internet and always matches the copy that runs. Add an entry for each release that has news.
+/// with no internet and always matches the copy that runs. Add an entry for each release that has news:
+/// scripts/release.sh stops without one (NO_NEWS=1 for a release with nothing to show).
 enum WhatsNew {
     struct Item {
         let symbol: String
@@ -20,7 +21,8 @@ enum WhatsNew {
     // shortcut: only the entry of the running version shows, also after skipping versions; list older
     // entries too if updates that skip a version with news become common.
     static let entries: [String: Entry] = [
-        "0.1.19": Entry(
+        // The news of 0.1.19 too: 0.1.19 had no What's New to show them.
+        "0.1.20": Entry(
             items: [
                 Item(symbol: "hand.point.up.left", title: "Start the row your way",
                      text: "Hold still, tap and then hold, hold a key, or press the trackpad."),

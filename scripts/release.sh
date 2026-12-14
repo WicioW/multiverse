@@ -29,6 +29,12 @@ check() {
         || { echo "$1 does not satisfy: $2" >&2; return 1; }
 }
 
+# What's New: each release says what is new, or says on purpose that it has nothing to show.
+if ! grep -q "\"$VERSION\": Entry(" Sources/Multiverse/WhatsNew.swift && [ "${NO_NEWS:-}" != 1 ]; then
+    echo "No What's New for $VERSION in Sources/Multiverse/WhatsNew.swift. Add one, or run with NO_NEWS=1." >&2
+    exit 1
+fi
+
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" Info.plist
 scripts/bundle.sh --universal
 APP=build/Multiverse.app
