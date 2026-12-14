@@ -36,6 +36,7 @@ final class TransitionController {
     private let overlay = Overlay()
     private let snapshotter = Snapshotter()
     private let recognizer = SwipeRecognizer()
+    private let press = PressWatcher()
 
     private var phase = Phase.idle
     private var layout: SpaceLayout?
@@ -101,10 +102,12 @@ final class TransitionController {
         recognizer.onBegin = { [weak self] in self?.begin() }
         recognizer.onChange = { [weak self] dx in self?.change(dx) }
         recognizer.onEnd = { [weak self] velocity, cancelled in self?.end(velocity: velocity, cancelled: cancelled) }
+        press.onPress = { [weak self] in self?.recognizer.startNow() }
     }
 
     func handle(_ frame: TouchFrame) {
         guard isEnabled else {
+            press.isWatching = false
             // Diagnostic, at most every 2 s: three fingers down but the app does not listen.
             let now = CACurrentMediaTime()
             if frame.points.count >= 3, now - lastBlockedLog > 2 {
@@ -113,10 +116,17 @@ final class TransitionController {
             }
             return
         }
-        // Multiverse takes only a swipe that starts with a hold. Any other swipe goes to macOS or Interspace.
-        recognizer.holdDelay = AppSettings.shared.holdDelay
+        // Multiverse takes only a swipe that starts with the chosen start (by default a hold). Any other swipe
+        // goes to macOS or Interspace.
+        let settings = AppSettings.shared
+        let start = settings.startGesture
+        recognizer.holdDelay = start == .hold ? settings.holdDelay : nil
         recognizer.requiresHold = true
+        recognizer.tapToStart = start == .tapHold
+        recognizer.startKey = start == .key ? settings.startKey.flags : []
+        recognizer.waitsForPress = start == .press
         recognizer.handle(frame)
+        press.isWatching = start == .press && frame.points.count >= 3
     }
 
     func prewarm() {

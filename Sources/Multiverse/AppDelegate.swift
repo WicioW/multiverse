@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // a gesture there is none to hold anything. It also swallows the real swipe only then, so other
             // swipes reach macOS or Interspace.
             self?.gestureActive = busy
+            GestureActivity.shared.busy = busy
             if busy {
                 let made = ds_tap_install()
                 ds_tap_set_suppress(made)

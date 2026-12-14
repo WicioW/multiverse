@@ -1,5 +1,5 @@
+import AppKit
 import Combine
-import Foundation
 
 /// What the user chose, saved between launches. Use from the main thread.
 final class AppSettings: ObservableObject {
@@ -24,6 +24,8 @@ final class AppSettings: ObservableObject {
     private static let indicatorKey = "joystickIndicator"
     private static let deadZoneKey = "joystickDeadZone"
     private static let showIndicatorKey = "showIndicator"
+    private static let startGestureKey = "startGesture"
+    private static let startKeyKey = "startKey"
     private let defaults = UserDefaults.standard
 
     /// Seconds three fingers must rest before the row appears.
@@ -56,6 +58,16 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(showIndicator, forKey: Self.showIndicatorKey) }
     }
 
+    /// How three fingers start the row. Only this one does.
+    @Published var startGesture: StartGesture {
+        didSet { defaults.set(startGesture.rawValue, forKey: Self.startGestureKey) }
+    }
+
+    /// The key for `StartGesture.key`.
+    @Published var startKey: StartKey {
+        didSet { defaults.set(startKey.rawValue, forKey: Self.startKeyKey) }
+    }
+
     @Published var speed: Double {
         didSet { defaults.set(speed, forKey: Self.speedKey) }
     }
@@ -86,6 +98,8 @@ final class AppSettings: ObservableObject {
         joystick = defaults.bool(forKey: Self.joystickKey)
         joystickIndicator = defaults.string(forKey: Self.indicatorKey).flatMap(JoystickIndicatorStyle.init(rawValue:)) ?? .track
         showIndicator = (defaults.object(forKey: Self.showIndicatorKey) as? Bool) ?? true
+        startGesture = defaults.string(forKey: Self.startGestureKey).flatMap(StartGesture.init(rawValue:)) ?? .hold
+        startKey = defaults.string(forKey: Self.startKeyKey).flatMap(StartKey.init(rawValue:)) ?? .option
         let storedDeadZone = defaults.double(forKey: Self.deadZoneKey)
         deadZone = storedDeadZone > 0
             ? min(max(storedDeadZone, Self.deadZoneRange.lowerBound), Self.deadZoneRange.upperBound) : Double(Config.joystickDeadZone)
@@ -96,5 +110,71 @@ final class AppSettings: ObservableObject {
         let storedSensitivity = defaults.double(forKey: Self.sensitivityKey)
         sensitivity = storedSensitivity > 0
             ? min(max(storedSensitivity, Self.sensitivityRange.lowerBound), Self.sensitivityRange.upperBound) : 1
+    }
+}
+
+/// How three fingers start the row.
+enum StartGesture: String, CaseIterable, Identifiable {
+    /// Rest still for the hold time.
+    case hold
+    /// A short tap, then a second touch that stays.
+    case tapHold
+    /// Touch while a key is held.
+    case key
+    /// Press the trackpad until it clicks. The click goes nowhere else.
+    case press
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .hold: return "Hold still"
+        case .tapHold: return "Tap, then hold"
+        case .key: return "Hold a key"
+        case .press: return "Press"
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .hold: return "Rest three fingers on the trackpad without moving them."
+        case .tapHold: return "Tap with three fingers, then put them back down and keep them there."
+        case .key: return "Hold the key below and touch the trackpad with three fingers."
+        case .press: return "Press the trackpad with three fingers until it clicks. The click goes nowhere else."
+        }
+    }
+}
+
+/// A key that starts the row while three fingers touch. fn is left out: on its own it opens the emoji picker.
+enum StartKey: String, CaseIterable, Identifiable {
+    case command, option, control, shift
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .command: return "⌘ Command"
+        case .option: return "⌥ Option"
+        case .control: return "⌃ Control"
+        case .shift: return "⇧ Shift"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .command: return "⌘"
+        case .option: return "⌥"
+        case .control: return "⌃"
+        case .shift: return "⇧"
+        }
+    }
+
+    var flags: NSEvent.ModifierFlags {
+        switch self {
+        case .command: return .command
+        case .option: return .option
+        case .control: return .control
+        case .shift: return .shift
+        }
     }
 }

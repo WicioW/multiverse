@@ -58,6 +58,10 @@ enum Config {
 
     /// Seconds three fingers must rest, before any movement, to bring up the row of all spaces.
     static let holdDelay: Double = 0.3
+    /// "Tap, then hold": a three-finger touch shorter than this, in seconds, counts as the tap.
+    static let tapMaxDuration: Double = 0.25
+    /// "Tap, then hold": the second touch must come this soon after the tap ends, in seconds.
+    static let tapGap: Double = 0.4
     /// Size of the app names under the screens in the row, in points.
     static let dockLabelFontSize: CGFloat = 13
     /// Blur of the desktop behind the transition, in points of the small copy it is made from.

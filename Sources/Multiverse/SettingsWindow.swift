@@ -1,52 +1,79 @@
 import AppKit
 import SwiftUI
 
-/// The settings window: how the row moves after the hold, the sliders, and the indicator under the row.
+/// The settings window: a sidebar of pages (Start, Movement, Look, Help, and Permissions while one is missing).
 /// Every change applies at once (AppSettings saves it), so there is no OK button.
 final class SettingsWindowController {
     private var window: NSWindow?
-    private var tabs: NSTabViewController?
-    private var general: NSViewController?
+    private var hosting: NSViewController?
     /// Starts the step-by-step guide again.
     var showGuide: () -> Void = {}
     /// Which permissions Multiverse has; AppDelegate keeps it current.
     let permissions = Permissions()
+    private let navigation = SettingsNavigation()
 
-    /// `general` opens the General tab, for the guide that points into it.
-    func show(general showGeneral: Bool = false) {
+    /// Opens the window on `page`; with none, on the page it showed last, or on Permissions while one is missing.
+    func show(page: SettingsPage? = nil) {
         if window == nil {
-            let general = NSHostingController(rootView: SettingsView(settings: AppSettings.shared, permissions: permissions, showGuide: { [weak self] in self?.showGuide() }))
-            general.sizingOptions = [.preferredContentSize]
-            general.title = "General"
-            let troubleshooting = NSHostingController(rootView: TroubleshootingView())
-            troubleshooting.sizingOptions = [.preferredContentSize]
-            troubleshooting.title = "Troubleshooting"
-            let tabs = NSTabViewController()
-            tabs.tabStyle = .toolbar
-            for (controller, symbol) in [(general as NSViewController, "gearshape"), (troubleshooting, "ladybug")] {
-                let item = NSTabViewItem(viewController: controller)
-                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: controller.title)
-                tabs.addTabViewItem(item)
-            }
-            let window = NSWindow(contentViewController: tabs)
-            window.styleMask = [.titled, .closable]
+            let root = SettingsRoot(settings: AppSettings.shared, permissions: permissions, navigation: navigation,
+                                    showGuide: { [weak self] in self?.showGuide() })
+            let hosting = NSHostingController(rootView: root)
+            hosting.sizingOptions = [.preferredContentSize]
+            let window = NSWindow(contentViewController: hosting)
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.toolbarStyle = .unified
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
-            self.tabs = tabs
-            self.general = general
+            self.hosting = hosting
         }
-        if showGeneral { tabs?.selectedTabViewItemIndex = 0 }
+        if let page {
+            navigation.page = page
+        } else if !(permissions.accessibility && permissions.screenRecording) {
+            navigation.page = .permissions
+        }
         // Multiverse has no Dock icon: bring it forward, or the window opens behind the front app.
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
 
     /// The view the guide's arrows point into, with the frames `GuideAnchors` holds.
-    var contentView: NSView? { general?.view }
+    var contentView: NSView? { hosting?.view }
 }
 
-/// The two permissions, shown at the top of the settings while one is missing.
+/// The pages of the settings window.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case permissions, start, movement, look, help
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .permissions: return "Permissions"
+        case .start: return "Start"
+        case .movement: return "Movement"
+        case .look: return "Look"
+        case .help: return "Help"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .permissions: return "exclamationmark.triangle.fill"
+        case .start: return "hand.point.up.left"
+        case .movement: return "arrow.left.and.right"
+        case .look: return "paintpalette"
+        case .help: return "lifepreserver"
+        }
+    }
+}
+
+/// The page the window shows. A class, not @State: the Command Line Tools have no SwiftUI macros.
+final class SettingsNavigation: ObservableObject {
+    @Published var page: SettingsPage = .start
+}
+
+/// The two permissions, with a page of their own in the settings while one is missing.
 final class Permissions: ObservableObject {
     @Published var accessibility = true
     @Published var screenRecording = true
@@ -56,7 +83,16 @@ final class Permissions: ObservableObject {
 
 /// The parts of the settings the guide points at.
 enum GuideAnchor: Hashable {
-    case gestureType, speed, indicator
+    case gestureType, startGesture, speed, indicator
+
+    /// The settings page it is on.
+    var page: SettingsPage {
+        switch self {
+        case .startGesture: return .start
+        case .gestureType, .speed: return .movement
+        case .indicator: return .look
+        }
+    }
 }
 
 /// Where each `GuideAnchor` is in the settings window, in its content view's coordinates (top left origin).
@@ -69,7 +105,7 @@ extension View {
     /// Records this view's frame for the guide.
     func guideAnchor(_ anchor: GuideAnchor) -> some View {
         background(GeometryReader { geometry in
-            let frame = geometry.frame(in: .named(SettingsView.space))
+            let frame = geometry.frame(in: .named(SettingsRoot.space))
             Color.clear
                 .onAppear { GuideAnchors.shared.frames[anchor] = frame }
                 .onChange(of: frame) { _, new in GuideAnchors.shared.frames[anchor] = new }
@@ -77,29 +113,110 @@ extension View {
     }
 }
 
-private struct SettingsView: View {
+private struct SettingsRoot: View {
     static let space = "settings"
     @ObservedObject var settings: AppSettings
     @ObservedObject var permissions: Permissions
+    @ObservedObject var navigation: SettingsNavigation
     let showGuide: () -> Void
+
+    private var missingPermission: Bool { !(permissions.accessibility && permissions.screenRecording) }
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: Binding(get: { navigation.page }, set: { if let page = $0 { navigation.page = page } })) {
+                ForEach(SettingsPage.allCases.filter { $0 != .permissions || missingPermission }) { page in
+                    Label {
+                        Text(page.title)
+                    } icon: {
+                        Image(systemName: page.symbol)
+                            .foregroundStyle(page == .permissions ? Color.orange : Color.accentColor)
+                    }
+                    .tag(page)
+                }
+            }
+            .navigationSplitViewColumnWidth(170)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch navigation.page {
+                case .permissions: PermissionsPage(permissions: permissions)
+                case .start: StartPage(settings: settings)
+                case .movement: MovementPage(settings: settings)
+                case .look: LookPage(settings: settings)
+                case .help: HelpPage(showGuide: showGuide)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(navigation.page.title)
+        }
+        .coordinateSpace(name: Self.space)
+        .frame(width: 680, height: 500)
+        .onChange(of: missingPermission) { _, missing in
+            if !missing, navigation.page == .permissions { navigation.page = .start }
+        }
+    }
+}
+
+private struct PermissionsPage: View {
+    @ObservedObject var permissions: Permissions
 
     var body: some View {
         Form {
-            if !(permissions.accessibility && permissions.screenRecording) {
-                Section {
-                    PermissionRow(title: "Screen & System Audio Recording", granted: permissions.screenRecording,
-                                  open: permissions.openScreenRecording)
-                    PermissionRow(title: "Device Control and Data Access", granted: permissions.accessibility,
-                                  open: permissions.openAccessibility)
-                } header: {
-                    Text("Permissions")
-                } footer: {
-                    Text("Multiverse does nothing until both are on.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            Section {
+                PermissionRow(title: "Screen & System Audio Recording", granted: permissions.screenRecording,
+                              open: permissions.openScreenRecording)
+                PermissionRow(title: "Device Control and Data Access", granted: permissions.accessibility,
+                              open: permissions.openAccessibility)
+            } footer: {
+                Text("Multiverse does nothing until both are on.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct StartPage: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section("Start the row with") {
+                Picker("Start", selection: $settings.startGesture) {
+                    ForEach(StartGesture.allCases) { start in Text(start.title).tag(start) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .guideAnchor(.startGesture)
+                StartGesturePicture(gesture: settings.startGesture, key: settings.startKey)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 130)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.sky))
+                Text(settings.startGesture.text)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if settings.startGesture == .key {
+                    Picker("Key", selection: $settings.startKey) {
+                        ForEach(StartKey.allCases) { key in Text(key.title).tag(key) }
+                    }
+                }
+                if settings.startGesture == .hold {
+                    LabeledSlider(
+                        title: "Hold before the row appears", value: $settings.holdDelay, range: AppSettings.holdDelayRange,
+                        text: String(format: "%.2f s", settings.holdDelay)
+                    )
                 }
             }
+        }
+    }
+}
 
+private struct MovementPage: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
             Section("Gesture type") {
                 HStack(spacing: 12) {
                     ModeChoice(title: "Drag", text: "The row follows your fingers.", joystick: false,
@@ -110,11 +227,7 @@ private struct SettingsView: View {
                 .guideAnchor(.gestureType)
             }
 
-            Section("Speed and timing") {
-                LabeledSlider(
-                    title: "Hold before the row appears", value: $settings.holdDelay, range: AppSettings.holdDelayRange,
-                    text: String(format: "%.2f s", settings.holdDelay)
-                )
+            Section("Speed") {
                 LabeledSlider(
                     title: "Row speed", value: $settings.sensitivity, range: AppSettings.sensitivityRange,
                     text: settings.joystick
@@ -129,7 +242,15 @@ private struct SettingsView: View {
                     )
                 }
             }
+        }
+    }
+}
 
+private struct LookPage: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
             Section("Indicator") {
                 Toggle("Show the indicator under the row", isOn: $settings.showIndicator)
                     .guideAnchor(.indicator)
@@ -147,20 +268,7 @@ private struct SettingsView: View {
                     }
                 }
             }
-
-            Section {
-                HStack {
-                    Text("A short tour of the menu bar icon and these settings.")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Show the Guide", action: showGuide)
-                }
-            }
         }
-        .formStyle(.grouped)
-        .coordinateSpace(name: Self.space)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -185,7 +293,8 @@ private struct PermissionRow: View {
 }
 
 /// What Multiverse logged in the last days, as a file to attach to a bug report, and the way to report one.
-private struct TroubleshootingView: View {
+private struct HelpPage: View {
+    let showGuide: () -> Void
     /// A class, not @State: the Command Line Tools have no SwiftUI macros.
     final class Status: ObservableObject {
         @Published var busy = false
@@ -221,15 +330,18 @@ private struct TroubleshootingView: View {
 
             Section {
                 HStack {
+                    Text("A short tour of the menu bar icon and these settings.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Show the Guide", action: showGuide)
+                }
+                HStack {
                     Text("Something doesn't work?").foregroundStyle(.secondary)
                     Spacer()
                     Link("Report a Problem", destination: URL(string: "https://github.com/WicioW/multiverse/issues/new")!)
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Writes the log to ~/Library/Logs/Multiverse.log. It is read from the system log on demand,

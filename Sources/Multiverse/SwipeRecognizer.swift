@@ -1,5 +1,4 @@
-import Foundation
-import CoreGraphics
+import AppKit
 import os
 
 private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "gesture")
@@ -16,6 +15,12 @@ final class SwipeRecognizer {
     var holdDelay: Double?
     /// True: a drag that moves before the hold is not ours. It is ignored until the fingers lift.
     var requiresHold = false
+    /// True: a short three-finger tap, then a second touch soon after, starts the drag at once.
+    var tapToStart = false
+    /// A key that, held while the fingers touch, starts the drag at once. Empty: none.
+    var startKey: NSEvent.ModifierFlags = []
+    /// True: only `startNow` starts the drag. Movement before it does not end the touch: a press moves the fingers.
+    var waitsForPress = false
     var onChange: ((_ dx: CGFloat) -> Void)?
     /// `velocity` is trackpad widths per second. `cancelled` means the drag must snap back.
     var onEnd: ((_ velocity: CGFloat, _ cancelled: Bool) -> Void)?
@@ -41,6 +46,10 @@ final class SwipeRecognizer {
     private var origin: CGFloat = 0
     private var lastDX: CGFloat = 0
     private var history: [(time: Double, dx: CGFloat)] = []
+    /// When the last three-finger tap ended. Nil: no tap waits for its second touch.
+    private var lastTapEnd: Double?
+    private var lastCentroid = CGPoint.zero
+    private var lastTime: Double = 0
 
     func handle(_ frame: TouchFrame) {
         if state != .idle, frame.device != device { return }
@@ -60,10 +69,22 @@ final class SwipeRecognizer {
             fingerCount = count
             start = centroid
             startTime = frame.timestamp
+            lastCentroid = centroid
+            lastTime = frame.timestamp
             onArm?()
+            let afterTap = tapToStart && lastTapEnd.map { frame.timestamp - $0 < Config.tapGap } ?? false
+            lastTapEnd = nil
+            if afterTap || keyDown {
+                log.notice("start: \(afterTap ? "tap, then hold" : "key", privacy: .public)")
+                activate(at: centroid, time: frame.timestamp)
+            }
 
         case .pending:
             if count < Self.fingerRange.lowerBound {
+                // A short touch that did not move is a tap: a second touch soon after starts the drag.
+                if frame.timestamp - startTime < Config.tapMaxDuration {
+                    lastTapEnd = frame.timestamp
+                }
                 state = .idle
                 onDisarm?()
                 return
@@ -79,23 +100,22 @@ final class SwipeRecognizer {
                 startTime = frame.timestamp
                 return
             }
+            lastCentroid = centroid
+            lastTime = frame.timestamp
+            if waitsForPress { return }
             let dx = centroid.x - start.x
             let dy = centroid.y - start.y
             // Still inside the slop: the fingers rest. A long enough rest starts the drag with no movement.
             let resting = abs(dx) < Config.directionSlop && abs(dy) < Config.directionSlop
-            let held = resting && (holdDelay.map { frame.timestamp - startTime >= $0 } ?? false)
+            // The key can also come after the fingers.
+            let held = (resting && (holdDelay.map { frame.timestamp - startTime >= $0 } ?? false)) || keyDown
             if !held, requiresHold, !resting {
                 state = .ignored
                 onDisarm?()
                 return
             }
             if held || (abs(dx) >= Config.directionSlop && abs(dx) > abs(dy) * 1.2) {
-                state = .active
-                // Measure from here so the first frame does not jump by the slop distance.
-                origin = centroid.x
-                lastDX = 0
-                history = [(frame.timestamp, 0)]
-                onBegin?()
+                activate(at: centroid, time: frame.timestamp)
             } else if abs(dy) >= Config.directionSlop {
                 state = .ignored
                 onDisarm?()
@@ -131,6 +151,26 @@ final class SwipeRecognizer {
                 state = .idle
             }
         }
+    }
+
+    /// Starts the drag now, if the fingers are down and it has not started: for a press of the trackpad.
+    func startNow() {
+        guard state == .pending else { return }
+        log.notice("start: press")
+        activate(at: lastCentroid, time: lastTime)
+    }
+
+    private var keyDown: Bool {
+        !startKey.isEmpty && NSEvent.modifierFlags.contains(startKey)
+    }
+
+    private func activate(at centroid: CGPoint, time: Double) {
+        state = .active
+        // Measure from here so the first frame does not jump by the slop distance.
+        origin = centroid.x
+        lastDX = 0
+        history = [(time, 0)]
+        onBegin?()
     }
 
     /// Ends an active drag from outside, for example when frames stop arriving.

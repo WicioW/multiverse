@@ -26,7 +26,8 @@
 macOS moves one Space per three-finger swipe. With eight desktops, getting from the first to the
 last is seven swipes and seven animations. Multiverse adds a second gesture for the long trips:
 
-1. **Hold** three fingers still on the trackpad for 0.3 s (you can change it).
+1. **Hold** three fingers still on the trackpad for 0.3 s (you can change it, or start it another
+   way: see Settings below).
 2. Your Spaces fan out into a **row of live-looking thumbnails**, over a blurred, dimmed copy of the
    desktop you are on.
 3. **Slide** your fingers sideways. The thumbnail under your fingers grows and comes forward, like
@@ -62,23 +63,28 @@ brew trust wiciow/multiverse
 brew install --cask multiverse
 ```
 
-**Settings…** in the menu (⌘,) opens the settings window:
+**Settings…** in the menu (⌘,) opens the settings window, with a page for each part in the sidebar:
 
-- **Gesture type**: **Drag** (the row follows your fingers; moving them back moves the row back) or
+- **Start**: how three fingers start the row. **Hold still** (the default; hold for 0.15–1 s, 0.3 s by
+  default), **Tap, then hold** (a quick three-finger tap, then put the fingers back and keep them there),
+  **Hold a key** (⌘, ⌥, ⌃ or ⇧, then touch with three fingers) or **Press** (press the trackpad with three
+  fingers until it clicks; the click goes nowhere else). Only the chosen one starts the row, and a short
+  animation shows how it goes.
+- **Movement**: **Drag** (the row follows your fingers; moving them back moves the row back) or
   **Joystick** (hold your fingers to one side and the row keeps moving that way, faster the further out;
   back in the middle it stops). The joystick is for many Spaces, where the trackpad runs out before the
-  last one.
-- **Hold before the row appears** (0.15–1 s, 0.3 s by default) and **Row speed** (with Drag, how many
-  Spaces one swipe across the trackpad passes, about 1 to 12; with Joystick, up to about 2 to 12 Spaces
-  per second).
-- **Dead zone** (Joystick only): how far your fingers can move from the middle before the row starts
-  to move, 1–15% of the trackpad width (3% by default, about 4–5 mm).
-- **Indicator** (on by default, in both modes): what shows under the row, which Space you are on and, in
+  last one. **Row speed**: with Drag, how many Spaces one swipe across the trackpad passes, about 1 to 12;
+  with Joystick, up to about 2 to 12 Spaces per second. **Dead zone** (Joystick only): how far your
+  fingers can move from the middle before the row starts to move, 1–15% of the trackpad width (3% by
+  default, about 4–5 mm).
+- **Look**: the indicator under the row (on by default, in both modes), which Space you are on and, in
   joystick mode, where your fingers are against the middle: **Track** (dots), **Black hole** (planets on
   an orbit), **Map of Spaces** (small screens) or **Warp** (planets passing through a ring).
+- **Help**: the guide, the log, and a link to report a problem.
+- **Permissions**: shown only while one is missing, with a button to turn each one on.
 
 On the first launch that works, a short guide walks through the menu bar icon and the settings step by
-step, or can be skipped; **How to Use Multiverse…** in the menu or **Show the Guide** in Settings opens it
+step, or can be skipped; **How to Use Multiverse…** in the menu or **Show the Guide** in Settings → Help opens it
 again.
 
 The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
@@ -124,8 +130,9 @@ moves both apps at once: quit Interspace, or set its transition to **macOS Defau
 Multiverse is built from the code of Interspace and keeps its parts:
 
 1. **Fingers**: the private `MultitouchSupport` framework reports raw finger positions. A drag
-   counts only when three fingers rested first (0.3 s by default); any other drag is ignored until the
-   fingers lift.
+   counts only when it started the chosen way (by default three fingers that rested 0.3 s); any other
+   drag is ignored until the fingers lift. For **Press**, a second event tap exists only while three
+   fingers touch, to take the click.
 2. **The system swipe**: an event tap takes the Dock's own swipe events during a Multiverse gesture,
    and only then.
 3. **Pictures**: macOS composes only the Space you are on, but apps keep drawing their windows on
@@ -162,7 +169,7 @@ captured at all. Multiverse leaves those out, so the thumbnail shows the wallpap
 
 ### The gesture stopped working
 Choose **Quit** from the menu and open Multiverse again. If it still does not work, open
-**Settings → Troubleshooting**, click **Show in Finder** next to the log, and attach `Multiverse.log`
+**Settings → Help**, click **Show in Finder** next to the log, and attach `Multiverse.log`
 to an [issue](../../issues). The log holds what Multiverse did in the last 3 days, with app names but
 no pictures and no window titles.
 

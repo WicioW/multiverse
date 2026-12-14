@@ -19,20 +19,24 @@ final class GuideWindowController {
     private let steps = [
         Step(title: "Welcome to Multiverse",
              text: "It lives here, in the menu bar: this icon opens Settings, updates, and this guide. "
-                + "Want a quick tour of the settings? Five short steps.",
+                + "Want a quick tour of the settings? Six short steps.",
              anchor: nil),
+        Step(title: "Choose how to start it",
+             text: "Hold three fingers still, tap and then hold, hold a key, or press the trackpad until it clicks. "
+                + "Only the one you choose opens the row; the picture below shows how it goes.",
+             anchor: .startGesture),
         Step(title: "Choose the gesture type",
              text: "Drag: the row follows your fingers. Joystick: hold your fingers to one side and the row keeps moving, "
                 + "faster the further out. Joystick is handy with many Spaces.",
              anchor: .gestureType),
         Step(title: "Make it faster",
-             text: "A shorter hold makes the row appear sooner. A higher row speed passes more Spaces with the same swipe.",
+             text: "A higher row speed passes more Spaces with the same swipe.",
              anchor: .speed),
         Step(title: "The indicator",
              text: "Under the row, it shows which Space you are on. Turn it off here, or pick the look you like.",
              anchor: .indicator),
         Step(title: "Try it",
-             text: "Rest three fingers on the trackpad until the row appears, slide to a Space, and lift. "
+             text: "Start the row the way you chose, slide to a Space, and lift. "
                 + "To see this guide again, choose How to Use Multiverse… in this menu.",
              anchor: nil),
         Step(title: "Support Multiverse",
@@ -82,7 +86,7 @@ final class GuideWindowController {
         NSApp.activate(ignoringOtherApps: true)
 
         if let anchor = step.anchor, let settings {
-            settings.show(general: true)
+            settings.show(page: anchor.page)
             // Give a window that just opened time to lay out, so the anchor has its frame.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 guard let self, self.popover === popover, let content = settings.contentView else { return }
