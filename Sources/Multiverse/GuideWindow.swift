@@ -6,44 +6,42 @@ import SwiftUI
 /// parts of the settings. Shown once, when the app first works, and from the menu at any time.
 final class GuideWindowController {
     private static let shownKey = "guideShown"
+    /// The version that ran last. Set from 0.1.20 on: nil means a fresh install or an update from before.
+    private static let lastVersionKey = "lastVersion"
 
-    private struct Step {
-        let title: String
-        let text: String
-        /// Where the arrow points: a part of the settings, or the menu bar icon when nil.
-        let anchor: GuideAnchor?
-        /// A button that opens a web page, next to Next.
-        var link: (title: String, url: URL)? = nil
-    }
-
-    private let steps = [
-        Step(title: "Welcome to Multiverse",
+    private static let tour = [
+        GuideStep(title: "Welcome to Multiverse",
              text: "It lives here, in the menu bar: this icon opens Settings, updates, and this guide. "
                 + "Want a quick tour of the settings? Six short steps.",
              anchor: nil),
-        Step(title: "Choose how to start it",
+        GuideStep(title: "Choose how to start it",
              text: "Hold three fingers still, tap and then hold, hold a key, or press the trackpad until it clicks. "
                 + "Only the one you choose opens the row; the picture below shows how it goes.",
              anchor: .startGesture),
-        Step(title: "Choose the gesture type",
+        GuideStep(title: "Choose the gesture type",
              text: "Drag: the row follows your fingers. Joystick: hold your fingers to one side and the row keeps moving, "
                 + "faster the further out. Joystick is handy with many Spaces.",
              anchor: .gestureType),
-        Step(title: "Make it faster",
+        GuideStep(title: "Make it faster",
              text: "A higher row speed passes more Spaces with the same swipe.",
              anchor: .speed),
-        Step(title: "The indicator",
+        GuideStep(title: "The indicator",
              text: "Under the row, it shows which Space you are on. Turn it off here, or pick the look you like.",
              anchor: .indicator),
-        Step(title: "Try it",
+        GuideStep(title: "Try it",
              text: "Start the row the way you chose, slide to a Space, and lift. "
                 + "To see this guide again, choose How to Use Multiverse… in this menu.",
              anchor: nil),
-        Step(title: "Support Multiverse",
+        GuideStep(title: "Support Multiverse",
              text: "Multiverse is free and stays free. If it helps you, you can buy me a coffee on Ko-fi. "
                 + "It's a tip: it doesn't unlock anything. You'll also find it in this menu.",
              anchor: nil, link: ("Support on Ko-fi", AppDelegate.supportURL)),
     ]
+
+    /// The steps on show: the tour, or the steps of What's New.
+    private var steps = tour
+    /// True for the tour: its first bubble asks whether to go on.
+    private var asksFirst = true
 
     var settings: SettingsWindowController?
     weak var statusButton: NSStatusBarButton?
@@ -51,24 +49,58 @@ final class GuideWindowController {
     private var index = 0
     private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "guide")
 
-    /// Starts the guide the first time only.
+    /// The first time the app works: the guide. The first time a new version works: What's New, if it has one.
     func showOnce() {
-        guard !UserDefaults.standard.bool(forKey: Self.shownKey) else { return }
-        UserDefaults.standard.set(true, forKey: Self.shownKey)
-        // At launch the menu bar icon may not be placed yet.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
+        let defaults = UserDefaults.standard
+        let previous = defaults.string(forKey: Self.lastVersionKey)
+        defaults.set(WhatsNew.version, forKey: Self.lastVersionKey)
+        if !defaults.bool(forKey: Self.shownKey) {
+            defaults.set(true, forKey: Self.shownKey)
+            // At launch the menu bar icon may not be placed yet.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
+        } else if previous != WhatsNew.version, WhatsNew.current != nil {
+            log.notice("what's new: \(previous ?? "an older version", privacy: .public) to \(WhatsNew.version, privacy: .public)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showWhatsNew(from: previous) }
+        }
     }
 
     func start() {
+        steps = Self.tour
+        asksFirst = true
         index = 0
         present()
+    }
+
+    /// The bubble with what is new in this version, at the menu bar icon. "Show Me" points at each new part.
+    func showWhatsNew(from previous: String? = nil) {
+        guard let news = WhatsNew.current else { return }
+        popover?.close()
+        let view = WhatsNewView(version: WhatsNew.version, previous: previous, items: news.items,
+                                showMe: news.steps.isEmpty ? nil : { [weak self] in
+                                    self?.steps = news.steps
+                                    self?.asksFirst = false
+                                    self?.index = 0
+                                    self?.present()
+                                },
+                                done: { [weak self] in self?.finish() })
+        let popover = NSPopover()
+        popover.behavior = .applicationDefined
+        let hosting = NSHostingController(rootView: view)
+        hosting.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = hosting
+        self.popover = popover
+        NSApp.activate(ignoringOtherApps: true)
+        if let button = statusButton, button.window != nil {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            log.notice("what's new at the menu bar icon: shown \(popover.isShown)")
+        }
     }
 
     private func present() {
         popover?.close()
         let step = steps[index]
         let view = StepView(
-            number: index + 1, count: steps.count, title: step.title, text: step.text,
+            number: index + 1, count: steps.count, title: step.title, text: step.text, asks: asksFirst && index == 0,
             link: step.link.map { link in (link.title, { NSWorkspace.shared.open(link.url) }) },
             back: index > 0 ? { [weak self] in self?.go(-1) } : nil,
             next: { [weak self] in self?.go(1) },
@@ -120,11 +152,23 @@ final class GuideWindowController {
     }
 }
 
+/// One bubble of the guide or of What's New.
+struct GuideStep {
+    let title: String
+    let text: String
+    /// Where the arrow points: a part of the settings, or the menu bar icon when nil.
+    let anchor: GuideAnchor?
+    /// A button that opens a web page, next to Next.
+    var link: (title: String, url: URL)? = nil
+}
+
 private struct StepView: View {
     let number: Int
     let count: Int
     let title: String
     let text: String
+    /// The first bubble of the tour asks whether to go on.
+    let asks: Bool
     let link: (title: String, open: () -> Void)?
     let back: (() -> Void)?
     let next: () -> Void
@@ -146,7 +190,7 @@ private struct StepView: View {
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                if number == 1 {
+                if asks {
                     // The first bubble asks: the tour is optional.
                     Spacer()
                     Button("Not Now", action: skip)

@@ -87,6 +87,10 @@ On the first launch that works, a short guide walks through the menu bar icon an
 step, or can be skipped; **How to Use Multiverse…** in the menu or **Show the Guide** in Settings → Help opens it
 again.
 
+After an update with something new, a bubble at the menu bar icon says what is new, once. **Show Me**
+points at each new part in Settings. **What's New in …** in the menu, or **Show What's New** in
+Settings → Help, opens it again.
+
 The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
 release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
 checks that it is a signed release of Multiverse, replaces the app and restarts it. Nothing

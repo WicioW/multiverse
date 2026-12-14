@@ -8,6 +8,8 @@ final class SettingsWindowController {
     private var hosting: NSViewController?
     /// Starts the step-by-step guide again.
     var showGuide: () -> Void = {}
+    /// Shows What's New of this version again.
+    var showWhatsNew: () -> Void = {}
     /// Which permissions Multiverse has; AppDelegate keeps it current.
     let permissions = Permissions()
     private let navigation = SettingsNavigation()
@@ -16,7 +18,8 @@ final class SettingsWindowController {
     func show(page: SettingsPage? = nil) {
         if window == nil {
             let root = SettingsRoot(settings: AppSettings.shared, permissions: permissions, navigation: navigation,
-                                    showGuide: { [weak self] in self?.showGuide() })
+                                    showGuide: { [weak self] in self?.showGuide() },
+                                    showWhatsNew: { [weak self] in self?.showWhatsNew() })
             let hosting = NSHostingController(rootView: root)
             hosting.sizingOptions = [.preferredContentSize]
             let window = NSWindow(contentViewController: hosting)
@@ -83,7 +86,7 @@ final class Permissions: ObservableObject {
 
 /// The parts of the settings the guide points at.
 enum GuideAnchor: Hashable {
-    case gestureType, startGesture, speed, indicator
+    case gestureType, startGesture, speed, indicator, help
 
     /// The settings page it is on.
     var page: SettingsPage {
@@ -91,6 +94,7 @@ enum GuideAnchor: Hashable {
         case .startGesture: return .start
         case .gestureType, .speed: return .movement
         case .indicator: return .look
+        case .help: return .help
         }
     }
 }
@@ -119,6 +123,7 @@ private struct SettingsRoot: View {
     @ObservedObject var permissions: Permissions
     @ObservedObject var navigation: SettingsNavigation
     let showGuide: () -> Void
+    let showWhatsNew: () -> Void
 
     private var missingPermission: Bool { !(permissions.accessibility && permissions.screenRecording) }
 
@@ -144,7 +149,7 @@ private struct SettingsRoot: View {
                 case .start: StartPage(settings: settings)
                 case .movement: MovementPage(settings: settings)
                 case .look: LookPage(settings: settings)
-                case .help: HelpPage(showGuide: showGuide)
+                case .help: HelpPage(showGuide: showGuide, showWhatsNew: showWhatsNew)
                 }
             }
             .formStyle(.grouped)
@@ -295,6 +300,7 @@ private struct PermissionRow: View {
 /// What Multiverse logged in the last days, as a file to attach to a bug report, and the way to report one.
 private struct HelpPage: View {
     let showGuide: () -> Void
+    let showWhatsNew: () -> Void
     /// A class, not @State: the Command Line Tools have no SwiftUI macros.
     final class Status: ObservableObject {
         @Published var busy = false
@@ -307,6 +313,7 @@ private struct HelpPage: View {
             Section {
                 HStack {
                     Label("Multiverse.log", systemImage: "doc.text")
+                        .guideAnchor(.help)
                     Spacer()
                     if status.busy { ProgressView().controlSize(.small) }
                     Button("Show in Finder") { save { NSWorkspace.shared.activateFileViewerSelecting([$0]) } }
@@ -334,6 +341,14 @@ private struct HelpPage: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Show the Guide", action: showGuide)
+                }
+                if WhatsNew.current != nil {
+                    HStack {
+                        Text("What's new in version \(WhatsNew.version).")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Show What's New", action: showWhatsNew)
+                    }
                 }
                 HStack {
                     Text("Something doesn't work?").foregroundStyle(.secondary)

@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpStatusItem()
         guideWindow.settings = settingsWindow
         settingsWindow.showGuide = { [weak self] in self?.guideWindow.start() }
+        settingsWindow.showWhatsNew = { [weak self] in self?.guideWindow.showWhatsNew() }
         guideWindow.statusButton = statusItem?.button
         updater.relaunch = { [weak self] in self?.relaunch() }
         updater.availableChanged = { [weak self] in self?.refreshIcon() }
@@ -337,6 +338,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let guide = actionItem("How to Use Multiverse…", #selector(openGuide))
         guide.image = Self.symbol("questionmark.circle", color: nil)
         menu.addItem(guide)
+        if WhatsNew.current != nil {
+            let news = actionItem("What's New in \(WhatsNew.version)…", #selector(openWhatsNew))
+            news.image = Self.symbol("sparkles", color: nil)
+            menu.addItem(news)
+        }
         menu.addItem(.separator())
 
         let login = actionItem("Open at Login", #selector(toggleOpensAtLogin))
@@ -397,6 +403,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openGuide() {
         guideWindow.start()
+    }
+
+    @objc private func openWhatsNew() {
+        guideWindow.showWhatsNew()
     }
 
     @objc private func updateAction() {
