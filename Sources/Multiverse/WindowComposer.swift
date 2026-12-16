@@ -77,6 +77,9 @@ enum WindowComposer {
             var layer0 = 0, withSpace = 0, remembered = 0
             var hidden = 0, small = 0, offDisplay = 0, noSpace = 0
             var fresh: [UInt32: Known] = [:]
+            // Hidden switch for chasing empty pictures: defaults write io.github.wiciow.multiverse debugLog -bool true
+            let debug = UserDefaults.standard.bool(forKey: "debugLog")
+            var offList: [String] = []
             for window in windows {
                 guard (window[kCGWindowLayer as String] as? Int) == 0 else { continue }
                 layer0 += 1
@@ -91,6 +94,11 @@ enum WindowComposer {
                 } else if let frame, frame.width >= 40, frame.height >= 40 {
                     if !frame.intersects(display) {
                         offDisplay += 1
+                        if debug {
+                            let owner = window[kCGWindowOwnerName as String] as? String ?? "?"
+                            let spaces = Spaces.spaces(ofWindow: Int(number)).map(String.init).joined(separator: ",")
+                            offList.append("\(owner) at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)) on [\(spaces)]\(knownWindows[number] == nil ? "" : " remembered")")
+                        }
                     } else {
                         let spaces = Spaces.spaces(ofWindow: Int(number))
                         if spaces.isEmpty {
@@ -184,6 +192,10 @@ enum WindowComposer {
             DispatchQueue.main.async {
                 let names = missed.isEmpty ? "" : ": " + missed.joined(separator: ", ")
                 log.notice("composed \(result.count) spaces from \(captured) windows (\(missed.count) not captured\(names, privacy: .public)) in \(ms) ms; listed \(windows.count), layer 0 \(layer0), with a Space \(withSpace); left out: hidden \(hidden), small \(small), off display \(offDisplay), no Space \(noSpace); remembered \(remembered), last pictures \(pictured)")
+                if debug {
+                    let counts = spaceIDs.sorted().map { "\($0): \(bySpace[$0]?.count ?? 0)" }.joined(separator: ", ")
+                    log.notice("debug: display \(Int(display.minX)),\(Int(display.minY)) \(Int(display.width))x\(Int(display.height)); windows per Space \(counts, privacy: .public); off display: \(offList.joined(separator: "; "), privacy: .public)")
+                }
                 completion(result, captured + missed.count)
             }
         }
