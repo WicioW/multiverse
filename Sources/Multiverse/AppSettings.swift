@@ -26,6 +26,11 @@ final class AppSettings: ObservableObject {
     private static let showIndicatorKey = "showIndicator"
     private static let startGestureKey = "startGesture"
     private static let startKeyKey = "startKey"
+    private static let mouseStartKey = "mouseStart"
+    private static let mouseButtonKey = "mouseButton"
+    private static let mouseJoystickKey = "mouseJoystick"
+    private static let mouseSensitivityKey = "mouseSensitivity"
+    private static let mouseDeadZoneKey = "mouseDeadZone"
     private let defaults = UserDefaults.standard
 
     /// Seconds three fingers must rest before the row appears.
@@ -40,7 +45,13 @@ final class AppSettings: ObservableObject {
     }
 
     /// "Row speed" for the joystick: the top of the slider is for the drag, the joystick stops at 12 Spaces per second.
-    var joystickSensitivity: Double { min(sensitivity, 2) }
+    var joystickSensitivity: Double { min(activeSensitivity, 2) }
+
+    /// True while the middle mouse button drives the row: the movement then reads the Mouse settings.
+    var mouseActive = false
+    var activeJoystick: Bool { mouseActive ? mouseJoystick : joystick }
+    var activeSensitivity: Double { mouseActive ? mouseSensitivity : sensitivity }
+    var activeDeadZone: Double { mouseActive ? mouseDeadZone : deadZone }
 
     /// False: the row follows the fingers (drag). True: the distance of the fingers from where the hold
     /// ended sets the speed and the direction of the row, and it keeps moving while they rest to the side.
@@ -66,6 +77,28 @@ final class AppSettings: ObservableObject {
     /// The key for `StartGesture.key`.
     @Published var startKey: StartKey {
         didSet { defaults.set(startKey.rawValue, forKey: Self.startKeyKey) }
+    }
+
+    /// True: holding `mouseButton` and moving sideways also starts the row.
+    @Published var mouseStart: Bool {
+        didSet { defaults.set(mouseStart, forKey: Self.mouseStartKey) }
+    }
+
+    /// The mouse button that starts the row, as `NSEvent.buttonNumber`: 2 is the middle one (the wheel). Never
+    /// 0 or 1: the left and right buttons would start the row on every drag.
+    @Published var mouseButton: Int {
+        didSet { defaults.set(mouseButton, forKey: Self.mouseButtonKey) }
+    }
+
+    /// The Mouse page's own gesture type, row speed and dead zone, as `joystick`, `sensitivity` and `deadZone` for the trackpad.
+    @Published var mouseJoystick: Bool {
+        didSet { defaults.set(mouseJoystick, forKey: Self.mouseJoystickKey) }
+    }
+    @Published var mouseSensitivity: Double {
+        didSet { defaults.set(mouseSensitivity, forKey: Self.mouseSensitivityKey) }
+    }
+    @Published var mouseDeadZone: Double {
+        didSet { defaults.set(mouseDeadZone, forKey: Self.mouseDeadZoneKey) }
     }
 
     @Published var speed: Double {
@@ -100,6 +133,15 @@ final class AppSettings: ObservableObject {
         showIndicator = (defaults.object(forKey: Self.showIndicatorKey) as? Bool) ?? true
         startGesture = defaults.string(forKey: Self.startGestureKey).flatMap(StartGesture.init(rawValue:)) ?? .hold
         startKey = defaults.string(forKey: Self.startKeyKey).flatMap(StartKey.init(rawValue:)) ?? .option
+        mouseStart = defaults.bool(forKey: Self.mouseStartKey)
+        mouseButton = max(defaults.object(forKey: Self.mouseButtonKey) as? Int ?? 2, 2)
+        mouseJoystick = defaults.bool(forKey: Self.mouseJoystickKey)
+        let storedMouseSensitivity = defaults.double(forKey: Self.mouseSensitivityKey)
+        mouseSensitivity = storedMouseSensitivity > 0
+            ? min(max(storedMouseSensitivity, Self.sensitivityRange.lowerBound), Self.sensitivityRange.upperBound) : 1
+        let storedMouseDeadZone = defaults.double(forKey: Self.mouseDeadZoneKey)
+        mouseDeadZone = storedMouseDeadZone > 0
+            ? min(max(storedMouseDeadZone, Self.deadZoneRange.lowerBound), Self.deadZoneRange.upperBound) : Double(Config.joystickDeadZone)
         let storedDeadZone = defaults.double(forKey: Self.deadZoneKey)
         deadZone = storedDeadZone > 0
             ? min(max(storedDeadZone, Self.deadZoneRange.lowerBound), Self.deadZoneRange.upperBound) : Double(Config.joystickDeadZone)

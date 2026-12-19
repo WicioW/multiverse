@@ -440,9 +440,7 @@ static CGEventRef tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventR
         uint32_t hidType = (uint32_t)CGEventGetIntegerValueField(event, kCGEventGestureHIDType);
         if (hidType != kIOHIDEventTypeDockSwipe) return event;
 
-        uint16_t motion = (uint16_t)CGEventGetIntegerValueField(event, kCGEventGestureSwipeMotion);
-        if (motion != kCGGestureMotionHorizontal) return event;
-
+        // Every motion: fingers that drift up during the row would open Mission Control.
         int64_t phase = CGEventGetIntegerValueField(event, kCGEventGesturePhase);
         switch (phase) {
         case kCGSGesturePhaseBegan:

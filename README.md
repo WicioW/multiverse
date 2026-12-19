@@ -65,18 +65,22 @@ brew install --cask multiverse
 
 **Settings…** in the menu (⌘,) opens the settings window, with a page for each part in the sidebar:
 
-- **Start**: how three fingers start the row. **Hold still** (the default; hold for 0.15–1 s, 0.3 s by
+- **Trackpad**: how three fingers start the row. **Hold still** (the default; hold for 0.15–1 s, 0.3 s by
   default), **Tap, then hold** (a quick three-finger tap, then put the fingers back and keep them there),
   **Hold a key** (⌘, ⌥, ⌃ or ⇧, then touch with three fingers) or **Press** (press the trackpad with three
   fingers until it clicks; the click goes nowhere else). Only the chosen one starts the row, and a short
   animation shows how it goes.
-- **Movement**: **Drag** (the row follows your fingers; moving them back moves the row back) or
+  Below it, the movement: **Drag** (the row follows your fingers; moving them back moves the row back) or
   **Joystick** (hold your fingers to one side and the row keeps moving that way, faster the further out;
   back in the middle it stops). The joystick is for many Spaces, where the trackpad runs out before the
   last one. **Row speed**: with Drag, how many Spaces one swipe across the trackpad passes, about 1 to 12;
   with Joystick, up to about 2 to 12 Spaces per second. **Dead zone** (Joystick only): how far your
   fingers can move from the middle before the row starts to move, 1–15% of the trackpad width (3% by
   default, about 4–5 mm).
+- **Mouse**: hold a mouse button and move the mouse sideways to start the row; release to switch. A click
+  without movement stays a normal click. Off by default. The middle button (the wheel) unless you choose
+  another with **Change…**; the left and right buttons cannot be used. It has its own **Drag** or
+  **Joystick**, **Row speed** and **Dead zone**, apart from the trackpad's.
 - **Look**: the indicator under the row (on by default, in both modes), which Space you are on and, in
   joystick mode, where your fingers are against the middle: **Track** (dots), **Black hole** (planets on
   an orbit), **Map of Spaces** (small screens) or **Warp** (planets passing through a ring).

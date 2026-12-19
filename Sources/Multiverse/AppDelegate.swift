@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ScreenCaptureKit
 import ApplicationServices
 import CDockSwipe
@@ -15,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var statusItem: NSStatusItem?
     private let controller = TransitionController()
+    private let mouse = MouseSource()
+    private var mouseWatch: AnyCancellable?
+    private var mouseButtonWatch: AnyCancellable?
     private let updater = Updater()
     private let settingsWindow = SettingsWindowController()
     private let guideWindow = GuideWindowController()
@@ -73,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MultitouchMonitor.shared.onFrame = { [weak self] frame in
             self?.controller.handle(frame)
         }
+        mouse.onFrame = { [weak self] frame in self?.controller.handleMouse(frame) }
+        mouse.onStart = { [weak self] in self?.controller.startMouse() }
+        mouseWatch = AppSettings.shared.$mouseStart.sink { [weak self] on in self?.mouse.isEnabled = on }
+        mouseButtonWatch = AppSettings.shared.$mouseButton.sink { [weak self] button in self?.mouse.button = button }
         hasTrackpad = MultitouchMonitor.shared.start()
 
         // A permission that is missing although the user gave it: macOS keeps the entries of the old signatures

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The settings window: a sidebar of pages (Start, Movement, Look, Help, and Permissions while one is missing).
+/// The settings window: a sidebar of pages (Trackpad, Mouse, Look, Help, and Permissions while one is missing).
 /// Every change applies at once (AppSettings saves it), so there is no OK button.
 final class SettingsWindowController {
     private var window: NSWindow?
@@ -21,9 +21,9 @@ final class SettingsWindowController {
                                     showGuide: { [weak self] in self?.showGuide() },
                                     showWhatsNew: { [weak self] in self?.showWhatsNew() })
             let hosting = NSHostingController(rootView: root)
-            hosting.sizingOptions = [.preferredContentSize]
+            hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
-            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
             window.toolbarStyle = .unified
             window.isReleasedWhenClosed = false
             window.center()
@@ -46,15 +46,15 @@ final class SettingsWindowController {
 
 /// The pages of the settings window.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case permissions, start, movement, look, help
+    case permissions, trackpad, mouse, look, help
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .permissions: return "Permissions"
-        case .start: return "Start"
-        case .movement: return "Movement"
+        case .trackpad: return "Trackpad"
+        case .mouse: return "Mouse"
         case .look: return "Look"
         case .help: return "Help"
         }
@@ -63,8 +63,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .permissions: return "exclamationmark.triangle.fill"
-        case .start: return "hand.point.up.left"
-        case .movement: return "arrow.left.and.right"
+        case .trackpad: return "rectangle.and.hand.point.up.left"
+        case .mouse: return "computermouse"
         case .look: return "paintpalette"
         case .help: return "lifepreserver"
         }
@@ -73,7 +73,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
 /// The page the window shows. A class, not @State: the Command Line Tools have no SwiftUI macros.
 final class SettingsNavigation: ObservableObject {
-    @Published var page: SettingsPage = .start
+    @Published var page: SettingsPage = .trackpad
 }
 
 /// The two permissions, with a page of their own in the settings while one is missing.
@@ -91,8 +91,7 @@ enum GuideAnchor: Hashable {
     /// The settings page it is on.
     var page: SettingsPage {
         switch self {
-        case .startGesture: return .start
-        case .gestureType, .speed: return .movement
+        case .startGesture, .gestureType, .speed: return .trackpad
         case .indicator: return .look
         case .help: return .help
         }
@@ -106,6 +105,11 @@ final class GuideAnchors {
 }
 
 extension View {
+    /// `guideAnchor` when there is one: the Mouse page repeats the Trackpad sections without anchors.
+    @ViewBuilder func guideAnchor(_ anchor: GuideAnchor?) -> some View {
+        if let anchor { guideAnchor(anchor) } else { self }
+    }
+
     /// Records this view's frame for the guide.
     func guideAnchor(_ anchor: GuideAnchor) -> some View {
         background(GeometryReader { geometry in
@@ -146,8 +150,8 @@ private struct SettingsRoot: View {
             Group {
                 switch navigation.page {
                 case .permissions: PermissionsPage(permissions: permissions)
-                case .start: StartPage(settings: settings)
-                case .movement: MovementPage(settings: settings)
+                case .trackpad: TrackpadPage(settings: settings)
+                case .mouse: MousePage(settings: settings)
                 case .look: LookPage(settings: settings)
                 case .help: HelpPage(showGuide: showGuide, showWhatsNew: showWhatsNew)
                 }
@@ -156,9 +160,9 @@ private struct SettingsRoot: View {
             .navigationTitle(navigation.page.title)
         }
         .coordinateSpace(name: Self.space)
-        .frame(width: 680, height: 500)
+        .frame(minWidth: 680, idealWidth: 680, minHeight: 500, idealHeight: 500)
         .onChange(of: missingPermission) { _, missing in
-            if !missing, navigation.page == .permissions { navigation.page = .start }
+            if !missing, navigation.page == .permissions { navigation.page = .trackpad }
         }
     }
 }
@@ -182,7 +186,7 @@ private struct PermissionsPage: View {
     }
 }
 
-private struct StartPage: View {
+private struct TrackpadPage: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
@@ -213,39 +217,119 @@ private struct StartPage: View {
                     )
                 }
             }
+            MovementSections(
+                joystick: $settings.joystick, sensitivity: $settings.sensitivity, deadZone: $settings.deadZone,
+                follows: "your fingers", travel: "per swipe", width: "% of the trackpad width", scale: 100, anchored: true
+            )
         }
     }
 }
 
-private struct MovementPage: View {
+/// Waits for the next press of a mouse button other than the left and right ones, and swallows it.
+final class MouseButtonRecorder: ObservableObject {
+    @Published private(set) var isRecording = false
+    private var monitor: Any?
+
+    func toggle(_ done: @escaping (Int) -> Void) {
+        if isRecording { stop(); return }
+        isRecording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { [weak self] event in
+            done(event.buttonNumber)
+            self?.stop()
+            return nil
+        }
+    }
+
+    func stop() {
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+        isRecording = false
+    }
+
+    static func name(_ button: Int) -> String {
+        switch button {
+        case 2: return "Middle button (the wheel)"
+        case 3: return "Button 4 (often Back)"
+        case 4: return "Button 5 (often Forward)"
+        default: return "Button \(button + 1)"
+        }
+    }
+}
+
+private struct MousePage: View {
     @ObservedObject var settings: AppSettings
+    @StateObject private var recorder = MouseButtonRecorder()
 
     var body: some View {
         Form {
-            Section("Gesture type") {
-                HStack(spacing: 12) {
-                    ModeChoice(title: "Drag", text: "The row follows your fingers.", joystick: false,
-                               isSelected: !settings.joystick) { settings.joystick = false }
-                    ModeChoice(title: "Joystick", text: "Hold your fingers to one side and the row keeps moving.", joystick: true,
-                               isSelected: settings.joystick) { settings.joystick = true }
+            Section {
+                Toggle("Mouse button", isOn: $settings.mouseStart)
+                LabeledContent("Button") {
+                    HStack {
+                        Text(recorder.isRecording ? "Press a mouse button…" : MouseButtonRecorder.name(settings.mouseButton))
+                            .foregroundStyle(.secondary)
+                        Button(recorder.isRecording ? "Cancel" : "Change…") {
+                            recorder.toggle { settings.mouseButton = $0 }
+                        }
+                    }
                 }
-                .guideAnchor(.gestureType)
+                .disabled(!settings.mouseStart)
+            } header: {
+                Text("Start the row with")
+            } footer: {
+                Text("Hold the button and move the mouse sideways. Release to switch. "
+                    + "A click without movement stays a normal click. To choose a button, click Change… "
+                    + "and press it over this window. The left and right buttons cannot be used.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
+            MovementSections(
+                joystick: $settings.mouseJoystick, sensitivity: $settings.mouseSensitivity, deadZone: $settings.mouseDeadZone,
+                follows: "the mouse", travel: String(format: "per %.0f pt of movement", Config.mouseTrackpadWidth),
+                width: " pt from where the row started", scale: Double(Config.mouseTrackpadWidth), anchored: false
+            )
+            .disabled(!settings.mouseStart)
+        }
+        .onDisappear { recorder.stop() }
+    }
+}
 
-            Section("Speed") {
+/// Gesture type and speed, for the trackpad or the mouse. The dead zone is a part of the trackpad width;
+/// `scale` turns it into the number the text shows.
+private struct MovementSections: View {
+    @Binding var joystick: Bool
+    @Binding var sensitivity: Double
+    @Binding var deadZone: Double
+    let follows: String
+    let travel: String
+    let width: String
+    let scale: Double
+    let anchored: Bool
+
+    var body: some View {
+        Section("Gesture type") {
+            HStack(spacing: 12) {
+                ModeChoice(title: "Drag", text: "The row follows \(follows).", joystick: false,
+                           isSelected: !joystick) { joystick = false }
+                ModeChoice(title: "Joystick", text: "Hold to one side and the row keeps moving.", joystick: true,
+                           isSelected: joystick) { joystick = true }
+            }
+            .guideAnchor(anchored ? .gestureType : nil)
+        }
+
+        Section("Speed") {
+            LabeledSlider(
+                title: "Row speed", value: $sensitivity, range: AppSettings.sensitivityRange,
+                text: joystick
+                    ? String(format: "up to %.1f Spaces per second", Config.joystickMaxSpeed * min(sensitivity, 2))
+                    : String(format: "%.1f Spaces ", Config.dockTravelPerTrackpadWidth * sensitivity) + travel
+            )
+            .guideAnchor(anchored ? .speed : nil)
+            if joystick {
                 LabeledSlider(
-                    title: "Row speed", value: $settings.sensitivity, range: AppSettings.sensitivityRange,
-                    text: settings.joystick
-                        ? String(format: "up to %.1f Spaces per second", Config.joystickMaxSpeed * settings.joystickSensitivity)
-                        : String(format: "%.1f Spaces per swipe", Config.dockTravelPerTrackpadWidth * settings.sensitivity)
+                    title: "Dead zone", value: $deadZone, range: AppSettings.deadZoneRange,
+                    text: String(format: "%.0f", deadZone * scale) + width
                 )
-                .guideAnchor(.speed)
-                if settings.joystick {
-                    LabeledSlider(
-                        title: "Dead zone", value: $settings.deadZone, range: AppSettings.deadZoneRange,
-                        text: String(format: "%.0f%% of the trackpad width", settings.deadZone * 100)
-                    )
-                }
             }
         }
     }

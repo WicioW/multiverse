@@ -25,6 +25,17 @@ enum WindowComposer {
     /// server lists the windows of other Spaces without a usable place (no Space, or off the display), and a
     /// composition then draws only wallpapers. A window rarely moves, so its last good answer stands in.
     private static var knownWindows: [UInt32: Known] = [:]
+    /// Every window's frame as the last composition saw it, moving or not. A window that stands where it stood
+    /// then has stopped: a moved window that stays put is believed, a sliding one is not.
+    private static var seenFrames: [UInt32: CGRect] = [:]
+    /// The frames of `knownWindows`, for `windowsInPlace` on the main thread.
+    private static let placedLock = NSLock()
+    private static var placed: [UInt32: CGRect] = [:]
+
+    /// While macOS slides between Spaces it moves every window sideways: same size, same height on the screen.
+    private static func slid(_ frame: CGRect, from old: CGRect) -> Bool {
+        frame.size == old.size && abs(frame.minY - old.minY) < 1 && abs(frame.minX - old.minX) >= 1
+    }
 
     /// Some apps (Fork, for one) stop drawing a window while its Space is off screen, so its capture fails
     /// there. For those windows only, the last good picture stands in: taken while the window was on screen,
@@ -53,12 +64,85 @@ enum WindowComposer {
         return image
     }
 
+    /// The drawn part of a stale picture, or nil. An app on a Space that is not on screen does not redraw when
+    /// its window grows (a full screen window moved to a bigger display): the picture has the old content in the
+    /// top left corner and one flat color to the right and below it. That part, stretched to the window, looks
+    /// like the app. A real window almost never has a flat band down its whole right side and across its whole
+    /// bottom, both at once.
+    private static func staleCrop(_ image: CGImage) -> CGImage? {
+        let step = 8  // pixels per sample; the crop is at most this far off
+        let w = image.width / step, h = image.height / step
+        guard w > 50, h > 50 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let context = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // Row 0 is the top. The flat color is the bottom right corner's.
+        let corner = ((h - 1) * w + (w - 1)) * 4
+        var right = 0, bottom = 0
+        for row in 0..<h {
+            for column in 0..<w {
+                let i = (row * w + column) * 4
+                let d = abs(Int(pixels[i]) - Int(pixels[corner])) + abs(Int(pixels[i + 1]) - Int(pixels[corner + 1]))
+                    + abs(Int(pixels[i + 2]) - Int(pixels[corner + 2]))
+                if d > 6 {
+                    right = max(right, column + 1)
+                    bottom = max(bottom, row + 1)
+                }
+            }
+        }
+        // Both bands at least 5% of the window, and the old part at least a fifth of it.
+        guard right < w * 95 / 100, bottom < h * 95 / 100, right > w / 5, bottom > h / 5 else { return nil }
+        return image.cropping(to: CGRect(x: 0, y: 0, width: min(right * step, image.width), height: min(bottom * step, image.height)))
+    }
+
+    /// False while macOS slides between Spaces (a swipe in progress, or the seconds after a switch): the windows
+    /// of the Spaces then stand off the display, so a picture of the screen shows the slide.
+    static func windowsInPlace(on display: CGRect) -> Bool {
+        guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return true }
+        let placed = placedLock.withLock { Self.placed }
+        var inPlace = 0, off = 0, sliding = 0
+        for window in windows {
+            guard (window[kCGWindowLayer as String] as? Int) == 0,
+                  (window[kCGWindowAlpha as String] as? Double ?? 0) > 0,
+                  let number = window[kCGWindowNumber as String] as? Int,
+                  let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+                  frame.width >= 40, frame.height >= 40,
+                  !Spaces.spaces(ofWindow: number).isEmpty
+            else { continue }
+            if frame.intersects(display) { inPlace += 1 } else { off += 1 }
+            if let old = placed[UInt32(number)], slid(frame, from: old) { sliding += 1 }
+        }
+        return off <= inPlace && sliding < 2
+    }
+
+    /// True when a tenth or more of the picture is fully transparent. A window caught half off the display while
+    /// macOS slides between Spaces comes out like that: only the part that was on the display is drawn.
+    private static func hasHoles(_ image: CGImage) -> Bool {
+        let step = 16
+        let w = image.width / step, h = image.height / step
+        guard w > 4, h > 4 else { return false }
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let context = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.interpolationQuality = .none
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let clear = stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] == 0 }.count
+        return clear * 10 >= w * h
+    }
+
     /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
     /// of the Space on screen) gives the menu bar and the Dock when `includesDock`. `completion` runs on the main
-    /// thread, with the number of windows found on those Spaces (captured or not).
+    /// thread, with the number of windows found on those Spaces (captured or not), and whether the window server
+    /// had the windows in place (false: most windows stood off the display, as for a few seconds after a switch,
+    /// and their pictures may come out empty), and the Spaces with a window picture that has holes.
     static func compose(
         spaceIDs: Set<UInt64>, screen: NSScreen, wallpaper: CGImage?, current: CGImage?, includesDock: Bool,
-        completion: @escaping ([UInt64: Snapshot], Int) -> Void
+        completion: @escaping ([UInt64: Snapshot], Int, Bool, Set<UInt64>) -> Void
     ) {
         let display = CGDisplayBounds(screen.displayID)
         let size = screen.frame.size
@@ -80,6 +164,22 @@ enum WindowComposer {
             // Hidden switch for chasing empty pictures: defaults write io.github.wiciow.multiverse debugLog -bool true
             let debug = UserDefaults.standard.bool(forKey: "debugLog")
             var offList: [String] = []
+            // Two or more windows moved sideways since the last composition, and still moving: macOS is sliding.
+            // Their frames now are wrong, so they are placed where they stood.
+            var frames: [UInt32: CGRect] = [:]
+            for window in windows {
+                guard (window[kCGWindowLayer as String] as? Int) == 0,
+                      let number = window[kCGWindowNumber as String] as? UInt32,
+                      let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) })
+                else { continue }
+                frames[number] = frame
+            }
+            let moving = frames.filter { number, frame in
+                guard let known = knownWindows[number] else { return false }
+                return slid(frame, from: known.frame) && seenFrames[number] != frame
+            }
+            let sliding = moving.count >= 2
+            seenFrames = frames
             for window in windows {
                 guard (window[kCGWindowLayer as String] as? Int) == 0 else { continue }
                 layer0 += 1
@@ -92,7 +192,9 @@ enum WindowComposer {
                 if (window[kCGWindowAlpha as String] as? Double ?? 0) <= 0 {
                     hidden += 1
                 } else if let frame, frame.width >= 40, frame.height >= 40 {
-                    if !frame.intersects(display) {
+                    if sliding, moving[number] != nil {
+                        offDisplay += 1
+                    } else if !frame.intersects(display) {
                         offDisplay += 1
                         if debug {
                             let owner = window[kCGWindowOwnerName as String] as? String ?? "?"
@@ -125,6 +227,7 @@ enum WindowComposer {
             }
             // Windows that are gone are forgotten.
             knownWindows = fresh
+            placedLock.withLock { placed = fresh.mapValues(\.frame) }
             failing.formIntersection(fresh.keys)
             lastPictures = lastPictures.filter { fresh[$0.key] != nil }
             // A failing window on the Space on screen can be captured now: keep that picture for later.
@@ -136,6 +239,8 @@ enum WindowComposer {
             var captured = 0
             var missed: [String] = []
             var pictured = 0
+            var staleList: [String] = []
+            var holed: Set<UInt64> = []
             for space in spaceIDs {
                 guard let context = CGContext(
                     data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
@@ -150,7 +255,7 @@ enum WindowComposer {
                 }
                 // Back to front.
                 for item in (bySpace[space] ?? []).reversed() {
-                    let image: CGImage
+                    var image: CGImage
                     if let fresh = capture(item.number) {
                         image = fresh
                         if failing.contains(item.number) { lastPictures[item.number] = fresh }
@@ -163,6 +268,14 @@ enum WindowComposer {
                         continue
                     }
                     captured += 1
+                    if hasHoles(image) {
+                        holed.insert(space)
+                        if debug { staleList.append("\(item.owner) on \(space) has holes") }
+                    }
+                    if item.frame.width >= 600, item.frame.height >= 400, let crop = staleCrop(image) {
+                        if debug { staleList.append("\(item.owner) on \(space) drawn \(crop.width)x\(crop.height) of \(image.width)x\(image.height)") }
+                        image = crop
+                    }
                     // Global top-left points to this context's bottom-left points.
                     let x = item.frame.minX - display.minX
                     let y = size.height - (item.frame.minY - display.minY) - item.frame.height
@@ -195,8 +308,9 @@ enum WindowComposer {
                 if debug {
                     let counts = spaceIDs.sorted().map { "\($0): \(bySpace[$0]?.count ?? 0)" }.joined(separator: ", ")
                     log.notice("debug: display \(Int(display.minX)),\(Int(display.minY)) \(Int(display.width))x\(Int(display.height)); windows per Space \(counts, privacy: .public); off display: \(offList.joined(separator: "; "), privacy: .public)")
+                    log.notice("debug: stale pictures stretched: \(staleList.joined(separator: "; "), privacy: .public)")
                 }
-                completion(result, captured + missed.count)
+                completion(result, captured + missed.count, !sliding && remembered <= withSpace, holed)
             }
         }
     }

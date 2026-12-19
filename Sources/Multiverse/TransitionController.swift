@@ -119,6 +119,8 @@ final class TransitionController {
         // Multiverse takes only a swipe that starts with the chosen start (by default a hold). Any other swipe
         // goes to macOS or Interspace.
         let settings = AppSettings.shared
+        // A gesture keeps the settings of the device that started it.
+        if phase == .idle { settings.mouseActive = false }
         let start = settings.startGesture
         recognizer.holdDelay = start == .hold ? settings.holdDelay : nil
         recognizer.requiresHold = true
@@ -127,6 +129,22 @@ final class TransitionController {
         recognizer.waitsForPress = start == .press
         recognizer.handle(frame)
         press.isWatching = start == .press && frame.points.count >= 3
+    }
+
+    /// A frame from the middle mouse button: only `startMouse` starts the row, so movement before it does not end the press.
+    func handleMouse(_ frame: TouchFrame) {
+        guard isEnabled else { return }
+        if phase == .idle { AppSettings.shared.mouseActive = true }
+        recognizer.holdDelay = nil
+        recognizer.requiresHold = true
+        recognizer.tapToStart = false
+        recognizer.startKey = []
+        recognizer.waitsForPress = true
+        recognizer.handle(frame)
+    }
+
+    func startMouse() {
+        recognizer.startNow()
     }
 
     func prewarm() {
@@ -218,6 +236,14 @@ final class TransitionController {
             recognizer.reset()
             return
         }
+        // A swipe of macOS may still be sliding between Spaces. The row would fight that slide and leave the screen
+        // black or half way, so the gesture is left alone until the slide ends.
+        if let layout, !WindowComposer.windowsInPlace(on: CGDisplayBounds(layout.screen.displayID)) {
+            log.notice("macOS is sliding between Spaces: gesture left alone")
+            stopWatchdog()
+            recognizer.reset()
+            return
+        }
 
         progress = 0
         velocity = 0
@@ -274,10 +300,10 @@ final class TransitionController {
         guard phase == .dragging, pendingRelease == nil else { return }
         let now = CACurrentMediaTime()
         lastFrameTime = now
-        if AppSettings.shared.joystick {
+        if AppSettings.shared.activeJoystick {
             // The fingers set the speed, not the place: `tick` moves the row every frame. Unlike the drag, the
             // fingers point where to go, like a joystick: to the right, the Space under the fingers moves right.
-            stickOffset = -progress(forFingerTravel: dx) / (Config.dockTravelPerTrackpadWidth * CGFloat(AppSettings.shared.sensitivity))
+            stickOffset = -progress(forFingerTravel: dx) / (Config.dockTravelPerTrackpadWidth * CGFloat(AppSettings.shared.activeSensitivity))
             return
         }
         move(to: dragOrigin + progress(forFingerTravel: dx))
@@ -290,7 +316,7 @@ final class TransitionController {
 
     /// Joystick mode, every frame while dragging: moves the row by the speed the fingers ask for.
     private func stepJoystick(_ delta: CGFloat) {
-        let distance = abs(stickOffset) - CGFloat(AppSettings.shared.deadZone)
+        let distance = abs(stickOffset) - CGFloat(AppSettings.shared.activeDeadZone)
         guard distance > 0, pendingRelease == nil else { return }
         let t = min(distance / Config.joystickFullTravel, 1)
         // Slow near the center for precise stops, fast far out.
@@ -505,7 +531,13 @@ final class TransitionController {
             guard let self, token == self.captureToken else { return }
             if let snapshot {
                 self.overlayIsBelowDock = !snapshot.includesDock
-                self.store(snapshot, for: spaceID)
+                // A picture taken while macOS slides between Spaces shows the slide: keep the older one.
+                let hasOlder = self.cache[spaceID] != nil || self.packed[spaceID] != nil
+                if hasOlder, !WindowComposer.windowsInPlace(on: CGDisplayBounds(layout.screen.displayID)) {
+                    log.notice("the screen was sliding between Spaces: keeping the older picture of space \(spaceID)")
+                } else {
+                    self.store(snapshot, for: spaceID)
+                }
                 self.composeOtherSpaces(layout, current: snapshot)
             }
             self.captureFinished = true
@@ -528,7 +560,7 @@ final class TransitionController {
         WindowComposer.compose(
             spaceIDs: others, screen: layout.screen, wallpaper: wallpapers[layout.displayID]?.image,
             current: current.image, includesDock: current.includesDock
-        ) { [weak self] pictures, found in
+        ) { [weak self] pictures, found, settled, holed in
             guard let self else { return }
             // At times the window server lists few or none of the windows on other Spaces for a moment. Pictures
             // from such a list show only the wallpaper: keep the older ones and look again once. A second low
@@ -542,7 +574,15 @@ final class TransitionController {
                 return
             }
             self.composedWindows[layout.displayID] = found
-            for (space, picture) in pictures {
+            // Just after a switch the window server moves the windows off the display for a few seconds, and
+            // their pictures come out empty: keep the older pictures, fill only the Spaces with none, look again.
+            if !settled || !holed.isEmpty, !retry {
+                log.notice("compose while the windows stood off the display (\(holed.count) Spaces with holes): keeping the older pictures and trying again")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    self?.composeOtherSpaces(layout, current: current, retry: true)
+                }
+            }
+            for (space, picture) in pictures where (settled && !holed.contains(space)) || (self.cache[space] == nil && self.packed[space] == nil) {
                 self.store(picture, for: space)
             }
             // The row may already be on screen with older pictures.
@@ -748,7 +788,7 @@ final class TransitionController {
     /// Content follows the fingers: with natural scrolling, fingers that move left bring in the space on the right.
     private func progress(forFingerTravel dx: CGFloat) -> CGFloat {
         let natural = (UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool) ?? true
-        return (natural ? -dx : dx) * Config.dockTravelPerTrackpadWidth * CGFloat(AppSettings.shared.sensitivity)
+        return (natural ? -dx : dx) * Config.dockTravelPerTrackpadWidth * CGFloat(AppSettings.shared.activeSensitivity)
     }
 
     // MARK: - Animation
@@ -825,15 +865,15 @@ final class TransitionController {
 
         case .dragging:
             let settings = AppSettings.shared
-            if settings.joystick, overlay.isVisible {
+            if settings.activeJoystick, overlay.isVisible {
                 stepJoystick(CGFloat(delta))
             }
             if overlay.isVisible {
                 if settings.showIndicator {
                     // The drag has no center to hold the fingers against, so it shows only the Spaces.
-                    var state = JoystickState(offset: settings.joystick ? stickOffset : 0, focus: CGFloat(baseIndex) + progress,
+                    var state = JoystickState(offset: settings.activeJoystick ? stickOffset : 0, focus: CGFloat(baseIndex) + progress,
                                               count: layout?.spaceIDs.count ?? 1)
-                    state.showsFingers = settings.joystick
+                    state.showsFingers = settings.activeJoystick
                     overlay.setIndicator(settings.joystickIndicator, state)
                 }
                 overlay.render(progress: progress)

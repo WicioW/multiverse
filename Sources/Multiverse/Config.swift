@@ -6,6 +6,10 @@ enum Config {
 
     /// Finger travel (fraction of trackpad width) before the swipe direction is decided.
     static let directionSlop: CGFloat = 0.015
+    /// Mouse travel, in points, that counts as one trackpad width for the middle-button drag.
+    static let mouseTrackpadWidth: CGFloat = 600
+    /// Sideways mouse travel, in points, with the middle button held, that starts the row.
+    static let mouseStartDistance: CGFloat = 12
     /// Maximum travel past the first or last space.
     static let edgeRubberBand: CGFloat = 0.12
 
