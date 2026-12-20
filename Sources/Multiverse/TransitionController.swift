@@ -244,6 +244,13 @@ final class TransitionController {
             recognizer.reset()
             return
         }
+        // The touch down may have read the list during that slide, with the Space it left as the current one.
+        // The release would then go back there: read it again now that the slide is over.
+        if let layout, let fresh = currentLayout(),
+           fresh.displayUUID != layout.displayUUID || fresh.spaceIDs != layout.spaceIDs || fresh.currentIndex != layout.currentIndex {
+            log.notice("the current Space changed since the touch down (index \(layout.currentIndex) to \(fresh.currentIndex)): reading it again")
+            prepare()
+        }
 
         progress = 0
         velocity = 0

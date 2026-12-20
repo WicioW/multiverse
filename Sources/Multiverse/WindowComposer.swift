@@ -121,18 +121,30 @@ enum WindowComposer {
 
     /// True when a tenth or more of the picture is fully transparent. A window caught half off the display while
     /// macOS slides between Spaces comes out like that: only the part that was on the display is drawn.
-    private static func hasHoles(_ image: CGImage) -> Bool {
+    /// Debug only: the last picture of each Space, in the caches folder, to see what the row shows.
+    private static func dump(_ image: CGImage, named name: String) {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        let folder = caches.appendingPathComponent("io.github.wiciow.multiverse/debug", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+            .write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private static func hasHoles(_ image: CGImage) -> Bool { clearShare(image) >= 10 }
+
+    /// The share of the picture, in percent, that is fully transparent, from a sample every 16 pixels.
+    private static func clearShare(_ image: CGImage) -> Int {
         let step = 16
         let w = image.width / step, h = image.height / step
-        guard w > 4, h > 4 else { return false }
+        guard w > 4, h > 4 else { return 0 }
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
         guard let context = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
         context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         let clear = stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] == 0 }.count
-        return clear * 10 >= w * h
+        return clear * 100 / (w * h)
     }
 
     /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
@@ -268,9 +280,14 @@ enum WindowComposer {
                         continue
                     }
                     captured += 1
-                    if hasHoles(image) {
+                    // Thin bars (a browser's toolbar, a title bar) are partly clear by design: only big windows count.
+                    if item.frame.width >= 600, item.frame.height >= 400, hasHoles(image) {
                         holed.insert(space)
-                        if debug { staleList.append("\(item.owner) on \(space) has holes") }
+                        if debug {
+                            staleList.append("\(item.owner) \(item.number) on \(space) at \(Int(item.frame.minX)),\(Int(item.frame.minY)) "
+                                + "\(Int(item.frame.width))x\(Int(item.frame.height)) has holes: \(clearShare(image))% clear")
+                            dump(image, named: "window-\(item.number)")
+                        }
                     }
                     if item.frame.width >= 600, item.frame.height >= 400, let crop = staleCrop(image) {
                         if debug { staleList.append("\(item.owner) on \(space) drawn \(crop.width)x\(crop.height) of \(image.width)x\(image.height)") }
@@ -299,6 +316,7 @@ enum WindowComposer {
                 }
                 if let image = context.makeImage() {
                     result[space] = Snapshot(image: image, includesDock: includesDock)
+                    if debug { dump(image, named: "space-\(space)") }
                 }
             }
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)

@@ -128,6 +128,9 @@ final class Overlay {
         label.shadowOffset = .zero
         label.zPosition = 100
         label.isHidden = true
+        // The text is drawn at the commit, outside `setDisableActions`: without this the old name fades out
+        // for a quarter second over the new one each time the row passes a Space.
+        label.actions = ["contents": NSNull()]
         return label
     }
     /// The app icons before each name, up to `maxIcons` per card.
