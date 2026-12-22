@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settingsWindow = SettingsWindowController()
     private let guideWindow = GuideWindowController()
     static let supportURL = URL(string: "https://ko-fi.com/wiciow")!
+    static let supportColor = NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1)  // Ko-fi coral
+    static let repositoryURL = URL(string: "https://github.com/WicioW/multiverse")!
     private var permissionTimer: Timer?
 
     private var hasAccessibility = false
@@ -296,6 +298,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         evaluate()
         menu.removeAllItems()
+        if let release = updater.available {
+            // Always first, also above a missing permission.
+            let update = actionItem(updater.menuTitle, #selector(updateAction))
+            if updater.isBusy { update.action = nil }
+            update.view = UpdateBanner(version: release.version, updating: updater.isBusy)
+            menu.addItem(update)
+            menu.addItem(.separator())
+        }
         var problems: [NSMenuItem] = []
         if !hasAccessibility {
             problems.append(actionItem("Allow Device Control and Data Access…", #selector(openAccessibilitySettings)))
@@ -313,7 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             problems.append(infoItem("Gestures could not start"))
         }
         if !problems.isEmpty {
-            // At the top, so the orange icon leads straight to what is wrong.
+            // Near the top, so the orange icon leads straight to what is wrong.
             let missing = [hasAccessibility, hasScreenRecording].filter { !$0 }.count
             let header = infoItem(missing > 0
                 ? "Multiverse needs \(missing == 1 ? "one more permission" : "two permissions") to work:"
@@ -327,17 +337,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-
-        let update = actionItem(updater.menuTitle, #selector(updateAction))
-        update.isEnabled = !updater.isBusy
-        // A green arrow when a new version waits; a plain one for "Check for Updates…".
-        if updater.available != nil {
-            update.image = Self.symbol("arrow.down.circle.fill", color: .systemGreen)
-        } else {
-            update.image = Self.symbol("arrow.triangle.2.circlepath", color: nil)
+        if updater.available == nil {
+            let check = actionItem(updater.menuTitle, #selector(updateAction))
+            check.isEnabled = !updater.isBusy
+            check.image = Self.symbol("arrow.triangle.2.circlepath", color: nil)
+            menu.addItem(check)
+            menu.addItem(.separator())
         }
-        menu.addItem(update)
-        menu.addItem(.separator())
 
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
@@ -359,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         let support = actionItem("Support on Ko-fi…", #selector(openSupport))
-        support.image = Self.symbol("cup.and.saucer.fill", color: NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1))  // Ko-fi coral
+        support.image = Self.symbol("cup.and.saucer.fill", color: Self.supportColor)
         menu.addItem(support)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         menu.addItem(infoItem("Multiverse \(version)"))

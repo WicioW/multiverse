@@ -121,15 +121,6 @@ enum WindowComposer {
 
     /// True when a tenth or more of the picture is fully transparent. A window caught half off the display while
     /// macOS slides between Spaces comes out like that: only the part that was on the display is drawn.
-    /// Debug only: the last picture of each Space, in the caches folder, to see what the row shows.
-    private static func dump(_ image: CGImage, named name: String) {
-        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let folder = caches.appendingPathComponent("io.github.wiciow.multiverse/debug", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
-            .write(to: folder.appendingPathComponent(name + ".png"))
-    }
-
     private static func hasHoles(_ image: CGImage) -> Bool { clearShare(image) >= 10 }
 
     /// The share of the picture, in percent, that is fully transparent, from a sample every 16 pixels.
@@ -286,7 +277,6 @@ enum WindowComposer {
                         if debug {
                             staleList.append("\(item.owner) \(item.number) on \(space) at \(Int(item.frame.minX)),\(Int(item.frame.minY)) "
                                 + "\(Int(item.frame.width))x\(Int(item.frame.height)) has holes: \(clearShare(image))% clear")
-                            dump(image, named: "window-\(item.number)")
                         }
                     }
                     if item.frame.width >= 600, item.frame.height >= 400, let crop = staleCrop(image) {
@@ -316,7 +306,6 @@ enum WindowComposer {
                 }
                 if let image = context.makeImage() {
                     result[space] = Snapshot(image: image, includesDock: includesDock)
-                    if debug { dump(image, named: "space-\(space)") }
                 }
             }
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)

@@ -86,12 +86,13 @@ final class Permissions: ObservableObject {
 
 /// The parts of the settings the guide points at.
 enum GuideAnchor: Hashable {
-    case gestureType, startGesture, speed, indicator, help
+    case gestureType, startGesture, speed, mouse, indicator, help
 
     /// The settings page it is on.
     var page: SettingsPage {
         switch self {
         case .startGesture, .gestureType, .speed: return .trackpad
+        case .mouse: return .mouse
         case .indicator: return .look
         case .help: return .help
         }
@@ -264,6 +265,7 @@ private struct MousePage: View {
         Form {
             Section {
                 Toggle("Mouse button", isOn: $settings.mouseStart)
+                    .guideAnchor(.mouse)
                 LabeledContent("Button") {
                     HStack {
                         Text(recorder.isRecording ? "Press a mouse button…" : MouseButtonRecorder.name(settings.mouseButton))

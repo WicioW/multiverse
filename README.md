@@ -93,10 +93,10 @@ again.
 
 After an update with something new, a bubble at the menu bar icon says what is new, once. **Show Me**
 points at each new part in Settings. **What's New in …** in the menu, or **Show What's New** in
-Settings → Help, opens it again.
+Settings → Help, opens it again. After each update, a small window also asks once for support on Ko-fi.
 
 The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
-release exists and, if so, shows **Install Update** at the top of the menu. One click downloads it,
+release exists and, if so, shows a blue **Update available** banner at the top of the menu. One click downloads it,
 checks that it is a signed release of Multiverse, replaces the app and restarts it. Nothing
 installs without that click, and an update keeps your permissions.
 

@@ -47,9 +47,12 @@ final class GuideWindowController {
     weak var statusButton: NSStatusBarButton?
     private var popover: NSPopover?
     private var index = 0
+    /// Runs once, when the bubble on show is closed: the support window waits for What's New.
+    private var whenFinished: (() -> Void)?
     private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "guide")
 
-    /// The first time the app works: the guide. The first time a new version works: What's New, if it has one.
+    /// The first time the app works: the guide. The first time a new version works: What's New, if it has one,
+    /// and then the support window.
     func showOnce() {
         let defaults = UserDefaults.standard
         let previous = defaults.string(forKey: Self.lastVersionKey)
@@ -58,7 +61,10 @@ final class GuideWindowController {
             defaults.set(true, forKey: Self.shownKey)
             // At launch the menu bar icon may not be placed yet.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
-        } else if previous != WhatsNew.version, WhatsNew.current != nil {
+        } else if previous != WhatsNew.version, WhatsNew.current == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { SupportWindow.show() }
+        } else if previous != WhatsNew.version {
+            whenFinished = { SupportWindow.show() }
             log.notice("what's new: \(previous ?? "an older version", privacy: .public) to \(WhatsNew.version, privacy: .public)")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showWhatsNew(from: previous) }
         }
@@ -126,6 +132,7 @@ final class GuideWindowController {
                 if !content.isFlipped {
                     rect.origin.y = content.bounds.height - rect.maxY
                 }
+                rect = Self.reveal(rect, in: content)
                 popover.show(relativeTo: rect, of: content, preferredEdge: .maxX)
                 self.log.notice("step \(self.index + 1) at \(String(describing: anchor), privacy: .public) \(rect.debugDescription, privacy: .public): shown \(popover.isShown)")
             }
@@ -135,6 +142,22 @@ final class GuideWindowController {
         } else {
             log.error("step \(self.index + 1): no menu bar icon to point at")
         }
+    }
+
+    /// Scrolls the page until `rect` shows, and returns where it is then: a popover does not open at a part of the
+    /// window that is scrolled out of sight.
+    private static func reveal(_ rect: NSRect, in content: NSView) -> NSRect {
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView {
+                let frame = scroll.convert(scroll.bounds, to: content)
+                if frame.minX <= rect.midX, rect.midX <= frame.maxX { return scroll }
+            }
+            return view.subviews.lazy.compactMap(scrollView).first
+        }
+        guard let document = scrollView(in: content)?.documentView else { return rect }
+        let inDocument = document.convert(rect, from: content)
+        document.scrollToVisible(inDocument.insetBy(dx: 0, dy: -20))
+        return document.convert(inDocument, to: content)
     }
 
     private func go(_ delta: Int) {
@@ -149,6 +172,8 @@ final class GuideWindowController {
     private func finish() {
         popover?.close()
         popover = nil
+        whenFinished?()
+        whenFinished = nil
     }
 }
 

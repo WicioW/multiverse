@@ -21,6 +21,21 @@ enum WhatsNew {
     // shortcut: only the entry of the running version shows, also after skipping versions; list older
     // entries too if updates that skip a version with news become common.
     static let entries: [String: Entry] = [
+        "0.1.21": Entry(
+            items: [
+                Item(symbol: "computermouse", title: "Start the row with a mouse",
+                     text: "Hold a mouse button, move sideways, and release. You choose the button."),
+                Item(symbol: "slider.horizontal.3", title: "Trackpad and Mouse apart",
+                     text: "Each has its own page in Settings, with its own gesture type and speed."),
+                Item(symbol: "photo.on.rectangle", title: "Better pictures in the row",
+                     text: "Quick swipes between Spaces no longer leave cut or empty pictures."),
+            ],
+            steps: [
+                GuideStep(title: "Start the row with a mouse",
+                          text: "Turn it on here and choose the button. A click without moving still works as before.",
+                          anchor: .mouse),
+            ]
+        ),
         // The news of 0.1.19 too: 0.1.19 had no What's New to show them.
         "0.1.20": Entry(
             items: [
