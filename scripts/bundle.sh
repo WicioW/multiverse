@@ -21,13 +21,18 @@ cp "$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/Multiverse" "$APP/Contents
 cp Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns Resources/MenuBarIconTemplate.png Resources/MenuBarIconTemplate@2x.png "$APP/Contents/Resources/"
 
-# macOS ties the Accessibility and Screen Recording grants to the signature.
-# With the local identity from scripts/setup-signing.sh the grants stay valid after a rebuild.
+# macOS ties the Accessibility and Screen Recording grants to the signature. A build for this Mac gets the
+# signature of the published releases, so the grants survive the way from a test build to a release and back.
+# --universal keeps the old certificate: release.sh packs that copy for the updaters of 0.1.15 and before, and
+# signs the other one with Developer ID itself.
 IDENTITY="interspace local signing"
 KEYCHAIN="$HOME/Library/Keychains/interspace-signing.keychain-db"
 SECRET_FILE="$HOME/.config/interspace/signing-keychain-password"
+DEVELOPER_ID="Developer ID Application"
 
-if [ -f "$KEYCHAIN" ] && [ -f "$SECRET_FILE" ]; then
+if [ "${1:-}" != "--universal" ] && security find-identity -v -p codesigning | grep -q "$DEVELOPER_ID"; then
+    codesign --force --options runtime --timestamp=none --sign "$DEVELOPER_ID" --identifier io.github.wiciow.multiverse "$APP"
+elif [ -f "$KEYCHAIN" ] && [ -f "$SECRET_FILE" ]; then
     security unlock-keychain -p "$(cat "$SECRET_FILE")" "$KEYCHAIN"
     codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --identifier io.github.wiciow.multiverse "$APP"
 else
