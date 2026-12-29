@@ -45,6 +45,8 @@ final class TransitionController {
     private var dockIndex = 0
     /// When the last switch was posted in this transition. 0: none yet.
     private var dockPostTime: CFTimeInterval = 0
+    /// The last switch went around the Dock and is not seen to have happened yet.
+    private var awaitsBridge = false
     private var progress: CGFloat = 0
     private var velocity: CGFloat = 0
     private var dragOrigin: CGFloat = 0
@@ -415,6 +417,7 @@ final class TransitionController {
         baseIndex = index
         dockIndex = index
         dockPostTime = 0
+        awaitsBridge = false
     }
 
     private var limit: CGFloat { CGFloat(Overlay.reach) }
@@ -444,6 +447,7 @@ final class TransitionController {
     /// The picture is free of the Dock: it turns around at once. The Dock is not: a swipe that is posted
     /// while the Dock is busy with another one can be lost. So the Dock gets one at a time, below the overlay.
     private func pumpDock() {
+        checkBridge()
         guard layout != nil, dockIndex != baseIndex else { return }
         // In the row the fingers pass many spaces. A Dock switch below the overlay at each one flashes
         // the screen, so the Dock waits for the release and then takes all the steps.
@@ -461,6 +465,24 @@ final class TransitionController {
         if !postSwitch(baseIndex > dockIndex ? 1 : -1) {
             followDock(readDock: false)
         }
+    }
+
+    /// A switch around the Dock normally shows within a few frames. When it does not, macOS refused it: use the
+    /// Dock from now on, starting with this switch, while the picture still covers the screen.
+    private func checkBridge() {
+        guard awaitsBridge, let layout else { return }
+        if dockIsOn(dockIndex) {
+            awaitsBridge = false
+            return
+        }
+        guard phase != .dragging, CACurrentMediaTime() - dockPostTime > 0.3 else { return }
+        awaitsBridge = false
+        guard let live = Spaces.layout(for: layout.screen), live.spaceIDs == layout.spaceIDs else { return }
+        log.error("macOS refused the switch with no Dock to index \(self.dockIndex), still on \(live.currentIndex): using the Dock")
+        Spaces.switchWithoutDockRefused = true
+        dockIndex = live.currentIndex
+        dockPostTime = 0
+        lastSwitch = nil
     }
 
     /// The Dock cannot go where the picture goes. Makes the picture go where the Dock is.
@@ -509,9 +531,11 @@ final class TransitionController {
            Spaces.switchWithoutDock(display: live.displayUUID, from: live.spaceIDs[live.currentIndex], to: layout.spaceIDs[baseIndex]) {
             log.notice("switched with no Dock from index \(live.currentIndex) to \(self.baseIndex)")
             dockIndex = baseIndex
+            awaitsBridge = true
         } else {
             guard ds_post_switch(target > 0 ? DSDirectionRight : DSDirectionLeft) else { return false }
             dockIndex += target
+            log.notice("switched with the Dock from index \(live.currentIndex) to \(self.dockIndex)")
         }
         dockPostTime = CACurrentMediaTime()
         lastSwitch = (layout.displayUUID, layout.spaceIDs, dockIndex, dockPostTime)
@@ -846,7 +870,7 @@ final class TransitionController {
             }
 
         case .holding:
-            startLiveCheckIfNeeded(force: now - phaseStart > 0.5)
+            startLiveCheckIfNeeded(force: now - max(phaseStart, dockPostTime) > 0.5)
             if liveReady {
                 startReveal()
             }

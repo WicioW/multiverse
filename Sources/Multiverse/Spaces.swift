@@ -112,7 +112,11 @@ enum Spaces {
         return unsafeBitCast(imp, to: InitSpacesFn.self)(object, selector, spaces.map { NSNumber(value: $0) } as NSArray)?.takeRetainedValue()
     }
 
-    static var canSwitchWithoutDock: Bool { performBridged != nil }
+    /// Set when a switch did not happen: from macOS 27.3 on, WindowManager rejects these operations from other apps,
+    /// with no error to the caller ("Rejecting bridged window management operation" in the system log).
+    static var switchWithoutDockRefused = false
+
+    static var canSwitchWithoutDock: Bool { performBridged != nil && !switchWithoutDockRefused }
 
     /// Makes `to` the current space of a display at once, with no Dock and no slide, in the order the Dock uses:
     /// show the new space, make it current, hide the old one.

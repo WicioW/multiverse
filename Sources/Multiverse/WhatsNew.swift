@@ -21,6 +21,14 @@ enum WhatsNew {
     // shortcut: only the entry of the running version shows, also after skipping versions; list older
     // entries too if updates that skip a version with news become common.
     static let entries: [String: Entry] = [
+        "0.1.22": Entry(
+            items: [
+                Item(symbol: "checkmark.circle", title: "Works on macOS 27.3 again",
+                     text: "macOS 27.3 blocked the way Multiverse switched Spaces, so you stayed where you were. "
+                        + "It now switches through the Dock. You may see a short flash."),
+            ],
+            steps: []
+        ),
         "0.1.21": Entry(
             items: [
                 Item(symbol: "computermouse", title: "Start the row with a mouse",
