@@ -71,9 +71,9 @@ echo "Built dist/Multiverse-Installer.dmg and dist/Multiverse.dmg ($(lipo -archs
 cat "dist/Multiverse-$VERSION.dmg.sha256"
 
 if [ "$PUBLISH" = "--publish" ]; then
-    NOTES="Download **Multiverse-Installer.dmg**, open it and drag Multiverse to Applications. Then allow Accessibility and Screen Recording when Multiverse asks.
+    NOTES="Download **Multiverse-Installer.dmg**, open it and drag Multiverse to Applications. Then allow its two permissions: Screen & System Audio Recording, and System & App Protection Override (Device Control and Data Access on macOS 27.0-27.2, Accessibility before). On macOS 27.3 Multiverse shows the steps.
 
-Already installed? Choose **Install Update** in the Multiverse menu. Multiverse is now signed and notarized by Apple: after the update from a version before 0.1.16, macOS asks for Accessibility and Screen Recording once more.
+Already installed? Choose **Install Update** in the Multiverse menu. Multiverse is now signed and notarized by Apple: after the update from a version before 0.1.16, macOS asks for both permissions once more.
 
 Multiverse.dmg is the same version for the updater of older copies."
     gh release create "v$VERSION" dist/Multiverse-Installer.dmg dist/Multiverse.dmg "dist/Multiverse-$VERSION.dmg" "dist/Multiverse-$VERSION.dmg.sha256" \

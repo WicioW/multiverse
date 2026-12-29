@@ -21,6 +21,17 @@ enum WhatsNew {
     // shortcut: only the entry of the running version shows, also after skipping versions; list older
     // entries too if updates that skip a version with news become common.
     static let entries: [String: Entry] = [
+        "0.1.23": Entry(
+            items: [
+                Item(symbol: "sparkles", title: "No flash on macOS 27.3",
+                     text: "The way to a Space further along no longer flashes, and the text is sharp when you arrive."),
+                Item(symbol: "display.2", title: "Works on a second display",
+                     text: "With two displays, the gesture could do nothing on one of them. Now it works on both."),
+                Item(symbol: "menubar.dock.rectangle", title: "Names for empty desktops",
+                     text: "A desktop with no big window has its name from Mission Control, such as Desktop 1."),
+            ],
+            steps: []
+        ),
         "0.1.22": Entry(
             items: [
                 Item(symbol: "checkmark.circle", title: "Works on macOS 27.3 again",
