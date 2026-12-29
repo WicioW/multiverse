@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // ask again, and turning it on does nothing for this copy. So this copy removes its own entries for the
         // missing permissions, once, and macOS then asks as for a new app. A missing permission means no gesture
         // tap exists, so nothing is held when the entry goes.
-        let hadAccessibility = AXIsProcessTrusted(), hadScreenRecording = CGPreflightScreenCaptureAccess()
+        let hadAccessibility = Permissions.hasAccessibility, hadScreenRecording = CGPreflightScreenCaptureAccess()
         if UpdateInstaller.isDeveloperIDSigned, !(hadAccessibility && hadScreenRecording),
            !UserDefaults.standard.bool(forKey: Self.oldPermissionsResetKey) {
             UserDefaults.standard.set(true, forKey: Self.oldPermissionsResetKey)
@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Allow Multiverse again"
                 alert.informativeText = "Multiverse is now signed and notarized by Apple, so macOS asks once more "
-                    + "for its two permissions. Turn Multiverse on in the windows that open next. "
+                    + "for its two permissions. Allow Multiverse in the windows that open next. "
                     + (hadScreenRecording ? "" : Self.screenRecordingHelp)
                 alert.addButton(withTitle: "Continue")
                 NSApp.activate(ignoringOtherApps: true)
@@ -140,6 +140,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         evaluate()
+
+        // From macOS 27.3 the list has no switch to turn on, so the steps are shown here. With Screen Recording
+        // missing too, that one comes first, and the steps follow at the launch after it.
+        if Permissions.addsAppByHand, !hasAccessibility, CGPreflightScreenCaptureAccess() {
+            DispatchQueue.main.async { [weak self] in self?.openAccessibilitySettings() }
+        }
 
         // Diagnostic: once a minute, how many trackpad callbacks came in. Moving the pointer makes callbacks,
         // so 0 after use of the trackpad means the private framework stopped.
@@ -211,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Turns the row on only when every part it needs works.
     private func evaluate() {
-        hasAccessibility = AXIsProcessTrusted()
+        hasAccessibility = Permissions.hasAccessibility
         let screenRecording = CGPreflightScreenCaptureAccess()
         if screenRecording, !hasScreenRecording {
             controller.prewarm()
@@ -308,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         var problems: [NSMenuItem] = []
         if !hasAccessibility {
-            problems.append(actionItem("Allow Device Control and Data Access…", #selector(openAccessibilitySettings)))
+            problems.append(actionItem("Allow \(Permissions.accessibilityName)…", #selector(openAccessibilitySettings)))
         }
         if !hasScreenRecording {
             problems.append(actionItem("Allow Screen Recording…", #selector(openScreenRecordingSettings)))
@@ -432,6 +438,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAccessibilitySettings() {
+        if Permissions.addsAppByHand {
+            let alert = NSAlert()
+            alert.messageText = "Allow Multiverse in \(Permissions.accessibilityName)"
+            alert.informativeText = "1. If Multiverse is already in the list, remove it with the − button.\n"
+                + "2. Click + below the list and choose Multiverse.\n"
+                + "3. Click the gray Override System Protections, not Choose Apps.\n"
+                + "4. Click OK next to each item, then Allow System & App Protection Override.\n\n"
+                + "macOS shows a strong warning, because this permission lets an app control the whole Mac. "
+                + "Multiverse uses it only to catch the gesture and to switch Spaces."
+            alert.addButton(withTitle: "Open Settings")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     }
 

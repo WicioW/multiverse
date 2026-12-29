@@ -357,6 +357,19 @@ final class Snapshotter {
         }
     }
 
+    /// The screen below one of our windows, in full resolution.
+    func captureBelow(windowNumber: Int, screen: NSScreen, includesDock: Bool, completion: @escaping (Snapshot?) -> Void) {
+        let bounds = CGDisplayBounds(screen.displayID)
+        Self.captureQueue.async {
+            let onScreenBelowWindow: UInt32 = 1 << 2
+            let image = windowNumber > 0
+                ? Self.windowListImage?(bounds, onScreenBelowWindow, UInt32(windowNumber), 0)?.takeRetainedValue() : nil
+            DispatchQueue.main.async {
+                completion(image.map { Snapshot(image: $0, includesDock: includesDock) })
+            }
+        }
+    }
+
     /// True when two samples show the same screen. A text cursor that blinks does not count as a change.
     static func samplesMatch(_ a: [UInt8], _ b: [UInt8]) -> Bool {
         guard a.count == b.count, !a.isEmpty else { return false }
@@ -397,6 +410,7 @@ final class Snapshotter {
     /// What a desktop picture is made from. Read on the main thread, used on any thread.
     private struct WallpaperRequest {
         let url: URL
+        let display: CGRect
         let width: Int
         let height: Int
     }
@@ -409,7 +423,7 @@ final class Snapshotter {
         let width = Int((screen.frame.width * scale).rounded())
         let height = Int((screen.frame.height * scale).rounded())
         guard width > 0, height > 0 else { return nil }
-        return WallpaperRequest(url: url, width: width, height: height)
+        return WallpaperRequest(url: url, display: CGDisplayBounds(screen.displayID), width: width, height: height)
     }
 
     /// The desktop picture, for a space we have not seen yet.
@@ -435,9 +449,8 @@ final class Snapshotter {
     }
 
     private static func renderWallpaper(_ request: WallpaperRequest) -> Snapshot? {
-        guard let source = CGImageSourceCreateWithURL(request.url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else { return nil }
+        let file = { CGImageSourceCreateWithURL(request.url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) } }
+        guard let image = WindowComposer.wallpaper(display: request.display) ?? file() else { return nil }
 
         let width = request.width
         let height = request.height

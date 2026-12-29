@@ -8,7 +8,8 @@ private let log = Logger(subsystem: "io.github.wiciow.multiverse", category: "co
 /// macOS composes only the Space on screen, so there is no picture of the others to capture. But the apps
 /// keep drawing into their windows on those Spaces, and the window server keeps each window's picture.
 /// So a Space is drawn here: its wallpaper, then its windows from back to front, each from a fresh capture,
-/// then the menu bar and the Dock from the picture of the current Space.
+/// then the Dock from the picture of the current Space. The menu bar is left out: its color is different on each
+/// Space, and one from another Space changes color when the user arrives.
 ///
 /// Windows that cannot be captured are left out, and so are windows whose app asked not to be captured
 /// (sharing type none). The pictures stay in memory, like the rest of the app's pictures.
@@ -64,6 +65,22 @@ enum WindowComposer {
         return image
     }
 
+    /// The desktop picture as macOS draws it, on `space` when that Space has its own. The file that macOS reports
+    /// (`desktopImageURL`) is the default picture when the user has a moving wallpaper. Nil when macOS has no such
+    /// window: the file is used then.
+    static func wallpaper(on space: UInt64? = nil, display: CGRect) -> CGImage? {
+        guard let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let numbers = windows.compactMap { window -> UInt32? in
+            // By the window's name: the owner's name is in the user's language.
+            guard window[kCGWindowName as String] as? String == "Offscreen Wallpaper Window",
+                  let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+                  frame == display else { return nil }
+            return window[kCGWindowNumber as String] as? UInt32
+        }
+        let own = space.flatMap { space in numbers.first { Spaces.spaces(ofWindow: Int($0)).contains(space) } }
+        return (own ?? numbers.first).flatMap(capture)
+    }
+
     /// The drawn part of a stale picture, or nil. An app on a Space that is not on screen does not redraw when
     /// its window grows (a full screen window moved to a bigger display): the picture has the old content in the
     /// top left corner and one flat color to the right and below it. That part, stretched to the window, looks
@@ -99,8 +116,10 @@ enum WindowComposer {
     }
 
     /// False while macOS slides between Spaces (a swipe in progress, or the seconds after a switch): the windows
-    /// of the Spaces then stand off the display, so a picture of the screen shows the slide.
-    static func windowsInPlace(on display: CGRect) -> Bool {
+    /// of the Spaces then stand off the display, so a picture of the screen shows the slide. Only the windows on
+    /// this display's Spaces count: the windows of another display are always off this one.
+    static func windowsInPlace(_ layout: SpaceLayout) -> Bool {
+        let display = CGDisplayBounds(layout.screen.displayID)
         guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return true }
         let placed = placedLock.withLock { Self.placed }
@@ -111,7 +130,7 @@ enum WindowComposer {
                   let number = window[kCGWindowNumber as String] as? Int,
                   let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
                   frame.width >= 40, frame.height >= 40,
-                  !Spaces.spaces(ofWindow: number).isEmpty
+                  Spaces.spaces(ofWindow: number).contains(where: layout.spaceIDs.contains)
             else { continue }
             if frame.intersects(display) { inPlace += 1 } else { off += 1 }
             if let old = placed[UInt32(number)], slid(frame, from: old) { sliding += 1 }
@@ -138,19 +157,18 @@ enum WindowComposer {
         return clear * 100 / (w * h)
     }
 
-    /// Pictures of `spaceIDs`, made off the main thread. `wallpaper` is the background; `current` (the picture
-    /// of the Space on screen) gives the menu bar and the Dock when `includesDock`. `completion` runs on the main
+    /// Pictures of `spaceIDs`, made off the main thread. `displaySpaces` are all the Spaces of the display. `wallpaper` is the background; `current` (the picture
+    /// of the Space on screen) gives the Dock when `includesDock`. `completion` runs on the main
     /// thread, with the number of windows found on those Spaces (captured or not), and whether the window server
     /// had the windows in place (false: most windows stood off the display, as for a few seconds after a switch,
     /// and their pictures may come out empty), and the Spaces with a window picture that has holes.
     static func compose(
-        spaceIDs: Set<UInt64>, screen: NSScreen, wallpaper: CGImage?, current: CGImage?, includesDock: Bool,
+        spaceIDs: Set<UInt64>, displaySpaces: Set<UInt64>, screen: NSScreen, wallpaper: CGImage?, current: CGImage?, includesDock: Bool,
         completion: @escaping ([UInt64: Snapshot], Int, Bool, Set<UInt64>) -> Void
     ) {
         let display = CGDisplayBounds(screen.displayID)
         let size = screen.frame.size
-        // The strips of the menu bar and the Dock, in points from the bottom of the screen.
-        let menuBarHeight = screen.frame.maxY - screen.visibleFrame.maxY
+        // The strip of the Dock, in points from the bottom of the screen.
         let dockStrip = CGRect(x: 0, y: 0, width: size.width, height: screen.visibleFrame.minY - screen.frame.minY)
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
@@ -188,24 +206,28 @@ enum WindowComposer {
                 layer0 += 1
                 guard (window[kCGWindowSharingState as String] as? Int ?? 1) != 0,
                       (window[kCGWindowOwnerPID as String] as? Int32) != ownPID,
-                      let number = window[kCGWindowNumber as String] as? UInt32
+                      let number = window[kCGWindowNumber as String] as? UInt32,
+                      Spaces.isOpen(windowNumber: Int(number))
                 else { continue }
                 let frame = (window[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
                 var known: Known?
                 if (window[kCGWindowAlpha as String] as? Double ?? 0) <= 0 {
                     hidden += 1
                 } else if let frame, frame.width >= 40, frame.height >= 40 {
+                    let spaces = Spaces.spaces(ofWindow: Int(number))
                     if sliding, moving[number] != nil {
                         offDisplay += 1
+                    } else if !spaces.isEmpty, displaySpaces.isDisjoint(with: spaces) {
+                        // On another display, where it belongs: remembered for a row there, not counted here.
+                        known = Known(frame: frame, spaces: spaces, owner: window[kCGWindowOwnerName as String] as? String ?? "?")
                     } else if !frame.intersects(display) {
                         offDisplay += 1
                         if debug {
                             let owner = window[kCGWindowOwnerName as String] as? String ?? "?"
-                            let spaces = Spaces.spaces(ofWindow: Int(number)).map(String.init).joined(separator: ",")
+                            let spaces = spaces.map(String.init).joined(separator: ",")
                             offList.append("\(owner) at \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)) on [\(spaces)]\(knownWindows[number] == nil ? "" : " remembered")")
                         }
                     } else {
-                        let spaces = Spaces.spaces(ofWindow: Int(number))
                         if spaces.isEmpty {
                             noSpace += 1
                         } else {
@@ -220,7 +242,7 @@ enum WindowComposer {
                 // until it closes; tell the two apart if that shows up in the pictures.
                 if known == nil, let last = knownWindows[number] {
                     known = last
-                    remembered += 1
+                    if !displaySpaces.isDisjoint(with: last.spaces) { remembered += 1 }
                 }
                 guard let known else { continue }
                 fresh[number] = known
@@ -244,13 +266,18 @@ enum WindowComposer {
             var pictured = 0
             var staleList: [String] = []
             var holed: Set<UInt64> = []
+            let fullScreen = Spaces.fullScreenSpaces()
             for space in spaceIDs {
                 guard let context = CGContext(
                     data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                     space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                 ) else { continue }
                 let bounds = CGRect(origin: .zero, size: size)
-                if let wallpaper {
+                if fullScreen.contains(space) {
+                    // macOS shows black around a full screen app, beside the notch too.
+                    context.setFillColor(CGColor(gray: 0, alpha: 1))
+                    context.fill(bounds)
+                } else if let wallpaper = Self.wallpaper(on: space, display: display) ?? wallpaper {
                     context.draw(wallpaper, in: bounds)
                 } else {
                     context.setFillColor(CGColor(gray: 0.11, alpha: 1))
@@ -291,15 +318,11 @@ enum WindowComposer {
                     context.draw(image, in: CGRect(x: x, y: y, width: item.frame.width, height: item.frame.height))
                     context.restoreGState()
                 }
-                if includesDock, let current {
-                    // The menu bar and the Dock are the same on every Space: take them from the one on screen.
+                if includesDock, !fullScreen.contains(space), let current {
+                    // The Dock is the same on every desktop: take it from the one on screen.
                     let scale = CGFloat(current.width) / size.width
-                    let top = CGRect(x: 0, y: 0, width: CGFloat(current.width), height: menuBarHeight * scale)
                     let bottom = CGRect(x: 0, y: CGFloat(current.height) - dockStrip.height * scale,
                                         width: CGFloat(current.width), height: dockStrip.height * scale)
-                    if menuBarHeight > 0, let strip = current.cropping(to: top) {
-                        context.draw(strip, in: CGRect(x: 0, y: size.height - menuBarHeight, width: size.width, height: menuBarHeight))
-                    }
                     if dockStrip.height > 0, let strip = current.cropping(to: bottom) {
                         context.draw(strip, in: dockStrip)
                     }

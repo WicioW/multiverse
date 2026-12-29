@@ -312,7 +312,7 @@ final class Updater {
             available = release
             let text = release.version == current
                 ? "This version is now signed by Apple. Multiverse downloads it, installs it, and opens again. "
-                    + "macOS then asks once more for Accessibility and Screen Recording."
+                    + "macOS then asks once more for its two permissions."
                 : "You have version \(current). Multiverse downloads the update, installs it, and opens again."
             guard ask(
                 "Multiverse \(release.version) is available", text,

@@ -157,6 +157,8 @@ final class Overlay {
     private(set) var isVisible = false
     /// A window that was never ordered front is on no Space yet, and that needs no repair.
     private var panelWasShown = false
+    /// The window is in a Space of our own. False when macOS did not allow it: then it is on all Spaces.
+    private(set) var hasOwnSpace = false
 
     /// True: each screen has the corner shape of the display. False: square corners. Set it before `attach(to:)`.
     var roundsCorners = true
@@ -168,6 +170,7 @@ final class Overlay {
         didSet {
             guard isBelowDock != oldValue else { return }
             panel.level = Self.level(belowDock: isBelowDock)
+            Spaces.setOverlaySpace(aboveOthers: !isBelowDock)
         }
     }
 
@@ -179,6 +182,8 @@ final class Overlay {
 
     init() {
         panel = Self.makePanel()
+        hasOwnSpace = Spaces.moveToOverlaySpace(windowNumber: panel.windowNumber)
+        Spaces.setOverlaySpace(aboveOthers: true)
 
         let view = NSView()
         root.backgroundColor = CGColor(gray: 0, alpha: 1)
@@ -286,9 +291,16 @@ final class Overlay {
     /// again, so this replaces the window when one is missing. Returns true when it replaced the window.
     @discardableResult
     func ensureOnAllSpaces(_ spaceIDs: [UInt64]) -> Bool {
-        let current = Spaces.spaces(ofWindow: panel.windowNumber)
-        // A shown window can also end up on no Space at all (seen after the Mac woke from sleep).
-        guard panelWasShown, !Set(current).isSuperset(of: spaceIDs) else { return false }
+        guard panelWasShown else { return false }
+        if hasOwnSpace {
+            // On no Space of the user, that is right. A shown window that is not on screen has lost our Space.
+            let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(panel.windowNumber)) as? [[String: Any]]
+            guard isVisible, info?.first?[kCGWindowIsOnscreen as String] as? Bool != true else { return false }
+        } else {
+            let current = Spaces.spaces(ofWindow: panel.windowNumber)
+            // A shown window can also end up on no Space at all (seen after the Mac woke from sleep).
+            guard !Set(current).isSuperset(of: spaceIDs) else { return false }
+        }
 
         let old = panel
         let fresh = Self.makePanel()
@@ -298,6 +310,7 @@ final class Overlay {
         fresh.setFrame(old.frame, display: false)
         fresh.level = old.level
         fresh.alphaValue = old.alphaValue
+        hasOwnSpace = Spaces.moveToOverlaySpace(windowNumber: fresh.windowNumber)
         panel = fresh
         panelWasShown = isVisible
         if isVisible {

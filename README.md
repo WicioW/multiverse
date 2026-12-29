@@ -53,8 +53,10 @@ macOS 27 with Apple Silicon and a built-in trackpad; the Intel build is untested
    `Applications`.
 2. Open it. macOS asks once whether to open an app downloaded from the internet. Click **Open**.
 3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)): first
-   **Screen & System Audio Recording**, then **Device Control and Data Access** (called Accessibility
-   before macOS 27). Multiverse restarts by itself when it gets the second one, and then both work.
+   **Screen & System Audio Recording**, then **System & App Protection Override** (called Device Control
+   and Data Access on macOS 27.0–27.2, and Accessibility before). On macOS 27.3 and later, click **+**
+   below that list, choose Multiverse, and click **Override System Protections**. Multiverse restarts by
+   itself when it gets the second permission, and then both work.
 
 Or with [Homebrew](https://brew.sh) (step 3 still applies):
 ```bash
@@ -104,7 +106,7 @@ installs without that click, and an update keeps your permissions.
 
 | Permission | Why |
 |---|---|
-| **Device Control and Data Access** (Accessibility before macOS 27) | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to tell the Dock to switch to the Space you picked |
+| **System & App Protection Override** (Device Control and Data Access on macOS 27.0–27.2, Accessibility before) | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to tell the Dock to switch to the Space you picked |
 | **Screen & System Audio Recording** | To take the pictures of your Spaces that the row shows. Only the screen is captured, never audio |
 
 Without both, Multiverse does nothing and the normal swipe works as before.
@@ -168,8 +170,8 @@ App Store.
 
 ### After an update, Multiverse asks for its permissions again
 From 0.1.16 Multiverse is signed and notarized by Apple. macOS treats that copy as a new app, so after
-the update from an earlier version it asks once more for both permissions: turn Multiverse on in the
-windows that open. Multiverse clears its old entries in the list itself, so there is only one to turn on.
+the update from an earlier version it asks once more for both permissions: allow Multiverse in the
+windows that open. Multiverse clears its old entries in the list itself, so there is only one to allow.
 
 ### A window is missing from a thumbnail
 Some windows cannot be captured while their Space is not on screen, and an app can ask not to be

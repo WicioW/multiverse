@@ -136,6 +136,49 @@ enum Spaces {
         return true
     }
 
+    // MARK: - A Space of our own for the overlay
+
+    private typealias SpaceCreateFn = @convention(c) (Int32, Int32, Int32) -> UInt64
+    private typealias SpaceSetLevelFn = @convention(c) (Int32, UInt64, Int32) -> Int32
+    private typealias SpacesFn = @convention(c) (Int32, CFArray) -> Int32
+    private typealias SpaceAddWindowsFn = @convention(c) (Int32, UInt64, CFArray, Int32) -> Int32
+
+    private typealias WindowIsOrderedInFn = @convention(c) (Int32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32
+
+    private static func skyLight<T>(_ name: String, as type: T.Type) -> T? {
+        dlopen(skyLightPath, RTLD_NOW)
+        return dlsym(rtldDefault, name).map { unsafeBitCast($0, to: type) }
+    }
+
+    /// A Space that no desktop bar shows and no swipe moves. It goes away with this process.
+    private static let overlaySpace: UInt64? = {
+        guard let mainConnection, let create = skyLight("SLSSpaceCreate", as: SpaceCreateFn.self),
+              let show = skyLight("SLSShowSpaces", as: SpacesFn.self)
+        else { return nil }
+        let space = create(mainConnection(), 1, 0)
+        guard space != 0 else { return nil }
+        _ = show(mainConnection(), [NSNumber(value: space)] as CFArray)
+        return space
+    }()
+
+    /// Takes a window out of the user's Spaces into our own. macOS draws a window that is on all Spaces into the
+    /// pictures of the Spaces it slides, so such a window drops out for a frame at each Dock switch.
+    static func moveToOverlaySpace(windowNumber: Int) -> Bool {
+        guard windowNumber > 0, let mainConnection, let overlaySpace,
+              let add = skyLight("SLSSpaceAddWindowsAndRemoveFromSpaces", as: SpaceAddWindowsFn.self)
+        else { return false }
+        let everySpace: Int32 = 7
+        _ = add(mainConnection(), overlaySpace, [NSNumber(value: windowNumber)] as CFArray, everySpace)
+        return spaces(ofWindow: windowNumber).isEmpty
+    }
+
+    /// Our Space above the user's, or level with them, so that the window levels decide what covers the Dock.
+    static func setOverlaySpace(aboveOthers: Bool) {
+        guard let mainConnection, let overlaySpace,
+              let setLevel = skyLight("SLSSpaceSetAbsoluteLevel", as: SpaceSetLevelFn.self) else { return }
+        _ = setLevel(mainConnection(), overlaySpace, aboveOthers ? 1 : 0)
+    }
+
     /// The spaces a window is on. Empty when unknown, or when the window was never on screen.
     static func spaces(ofWindow windowNumber: Int) -> [UInt64] {
         guard windowNumber > 0, let mainConnection, let copySpacesForWindows else { return [] }
@@ -143,6 +186,16 @@ enum Spaces {
         let windows = [NSNumber(value: windowNumber)] as CFArray
         let spaces = copySpacesForWindows(mainConnection(), allSpaces, windows)?.takeRetainedValue() as? [NSNumber]
         return spaces?.map { $0.uint64Value } ?? []
+    }
+
+    private static let windowIsOrderedIn = skyLight("SLSWindowIsOrderedIn", as: WindowIsOrderedInFn.self)
+
+    /// False for a window that its app closed but keeps: macOS still lists it on its Spaces, with nothing to see.
+    /// A window open on another Space is true, and so is one when macOS gives no answer.
+    static func isOpen(windowNumber: Int) -> Bool {
+        guard let mainConnection, let windowIsOrderedIn, let number = UInt32(exactly: windowNumber) else { return true }
+        var ordered: UInt8 = 1
+        return windowIsOrderedIn(mainConnection(), number, &ordered) != 0 || ordered != 0
     }
 
     /// For each space, the names of the apps with a big window on it (at least `minCoverage` of the display),
@@ -163,7 +216,8 @@ enum Spaces {
                   let bounds = CGRect(dictionaryRepresentation: boundsDict)
             else { continue }
             let shared = bounds.intersection(display)
-            guard !shared.isNull, shared.width * shared.height >= minCoverage * display.width * display.height else { continue }
+            guard !shared.isNull, shared.width * shared.height >= minCoverage * display.width * display.height,
+                  isOpen(windowNumber: number) else { continue }
             for space in spaces(ofWindow: number) where !(names[space]?.contains { $0.name == name } ?? false) {
                 names[space, default: []].append((name, pid))
             }
@@ -205,6 +259,36 @@ enum Spaces {
             currentIndex: index,
             screen: screen
         )
+    }
+
+    /// The Spaces of full screen apps, on every display.
+    static func fullScreenSpaces() -> Set<UInt64> { Set(spaces(ofType: 4)) }
+
+    /// The names Mission Control gives the desktops ("Desktop 1"), in the language of the system. The numbers go on
+    /// from one display to the next, and full screen apps have none.
+    static func desktopNames() -> [UInt64: String] {
+        let names = spaces(ofType: 0).enumerated().map { ($1, desktopNameFormat.replacingOccurrences(of: "%@", with: String($0 + 1))) }
+        return Dictionary(names, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The Dock's own text. The app is in English only, so Bundle would pick English: the language is chosen here.
+    private static let desktopNameFormat: String = {
+        guard let dock = Bundle(path: "/System/Library/CoreServices/Dock.app"),
+              let language = Bundle.preferredLocalizations(from: dock.localizations, forPreferences: Locale.preferredLanguages).first,
+              let path = dock.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language),
+              let format = NSDictionary(contentsOfFile: path)?["DesktopNum"] as? String
+        else { return "Desktop %@" }
+        return format
+    }()
+
+    /// In the order of the row, display by display.
+    private static func spaces(ofType type: Int) -> [UInt64] {
+        guard let mainConnection, let copyManagedDisplaySpaces,
+              let displays = copyManagedDisplaySpaces(mainConnection(), nil)?.takeRetainedValue() as? [[String: Any]]
+        else { return [] }
+        return displays.flatMap { $0["Spaces"] as? [[String: Any]] ?? [] }
+            .filter { ($0["type"] as? NSNumber)?.intValue == type }
+            .compactMap { ($0["id64"] as? NSNumber)?.uint64Value }
     }
 
     private static func displayUUID(for screen: NSScreen) -> String? {

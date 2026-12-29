@@ -240,7 +240,7 @@ final class TransitionController {
         }
         // A swipe of macOS may still be sliding between Spaces. The row would fight that slide and leave the screen
         // black or half way, so the gesture is left alone until the slide ends.
-        if let layout, !WindowComposer.windowsInPlace(on: CGDisplayBounds(layout.screen.displayID)) {
+        if let layout, !WindowComposer.windowsInPlace(layout) {
             log.notice("macOS is sliding between Spaces: gesture left alone")
             stopWatchdog()
             recognizer.reset()
@@ -287,6 +287,8 @@ final class TransitionController {
             }
             return Overlay.Label(text: apps.map(\.name).joined(separator: " · "), icons: images)
         }
+        // A desktop with no big window has the name Mission Control gives it.
+        spaceLabels.merge(Spaces.desktopNames().mapValues { Overlay.Label(text: $0, icons: []) }) { apps, _ in apps }
     }
 
     /// The Dock transition fans the screens out while the fingers are down, so it needs frames then too.
@@ -414,6 +416,9 @@ final class TransitionController {
 
     /// Sets the space the transition is measured from, when the Dock is at rest on that space.
     private func setBase(_ index: Int) {
+        passedSpaces = []
+        landed = false
+        pullBacks = 0
         baseIndex = index
         dockIndex = index
         dockPostTime = 0
@@ -448,11 +453,13 @@ final class TransitionController {
     /// while the Dock is busy with another one can be lost. So the Dock gets one at a time, below the overlay.
     private func pumpDock() {
         checkBridge()
+        checkPullBack()
         guard layout != nil, dockIndex != baseIndex else { return }
         // In the row the fingers pass many spaces. A Dock switch below the overlay at each one flashes
         // the screen, so the Dock waits for the release and then takes all the steps.
         if phase == .dragging { return }
         let now = CACurrentMediaTime()
+        if now < dockRestsUntil { return }
         if dockPostTime > 0, !dockIsOn(dockIndex) {
             guard now - dockPostTime > 1.0 else { return }
             log.error("the Dock did not reach index \(self.dockIndex)")
@@ -483,6 +490,47 @@ final class TransitionController {
         dockIndex = live.currentIndex
         dockPostTime = 0
         lastSwitch = nil
+    }
+
+    /// The Spaces the Dock only passed on the way, one swipe each. macOS activates the app of each one, and an app
+    /// that answers late (Brave does) orders its window front after the Dock has left: the Dock then goes back to
+    /// that app's Space, about 0.4 s after the last swipe. So the picture stays that long and the Dock is sent on again.
+    private var passedSpaces: Set<Int> = []
+    /// The Dock was seen on the chosen Space since the last swipe.
+    private var landed = false
+    private var pullBacks = 0
+    private static let pullBackWindow: CFTimeInterval = 0.5
+    /// After a pull back the Dock rests on that Space until the app is done with its activation (about 0.12 s).
+    /// Sent on at once, it is pulled back again when the next Space has a window of the same app.
+    private static let pullBackRest: CFTimeInterval = 0.25
+    private var dockRestsUntil: CFTimeInterval = 0
+
+    private var mayBePulledBack: Bool {
+        !passedSpaces.isEmpty && dockPostTime > 0 && CACurrentMediaTime() - dockPostTime < Self.pullBackWindow
+    }
+
+    private func checkPullBack() {
+        guard mayBePulledBack, phase != .dragging, dockIndex == baseIndex, let layout else { return }
+        if dockIsOn(baseIndex) {
+            landed = true
+            return
+        }
+        // Twice at most: a Space that keeps pulling must not hold the picture on the screen.
+        guard landed, pullBacks < 2, let live = Spaces.layout(for: layout.screen), live.spaceIDs == layout.spaceIDs,
+              passedSpaces.contains(live.currentIndex) else { return }
+        pullBacks += 1
+        log.notice("an app pulled the Dock back from index \(self.baseIndex) to \(live.currentIndex): sending it on again")
+        dockIndex = live.currentIndex
+        dockPostTime = 0
+        dockRestsUntil = CACurrentMediaTime() + Self.pullBackRest
+        landed = false
+        stabilityToken += 1
+        stabilityStarted = false
+        liveReady = false
+        if phase == .revealing {
+            overlay.alpha = 1
+            phase = .settling
+        }
     }
 
     /// The Dock cannot go where the picture goes. Makes the picture go where the Dock is.
@@ -523,7 +571,7 @@ final class TransitionController {
             return false
         }
         if overlay.ensureOnAllSpaces(layout.spaceIDs) {
-            log.notice("replaced the overlay window at the switch: it was not on every Space")
+            log.notice("replaced the overlay window at the switch: it had left its Space")
         }
         // Below the overlay, switch with no Dock: each Dock switch leaves out the overlay for one frame and
         // shows the old space, which flashes. This goes straight to the chosen space.
@@ -534,6 +582,8 @@ final class TransitionController {
             awaitsBridge = true
         } else {
             guard ds_post_switch(target > 0 ? DSDirectionRight : DSDirectionLeft) else { return false }
+            if dockPostTime > 0 { passedSpaces.insert(dockIndex) }
+            landed = false
             dockIndex += target
             log.notice("switched with the Dock from index \(live.currentIndex) to \(self.dockIndex)")
         }
@@ -564,7 +614,7 @@ final class TransitionController {
                 self.overlayIsBelowDock = !snapshot.includesDock
                 // A picture taken while macOS slides between Spaces shows the slide: keep the older one.
                 let hasOlder = self.cache[spaceID] != nil || self.packed[spaceID] != nil
-                if hasOlder, !WindowComposer.windowsInPlace(on: CGDisplayBounds(layout.screen.displayID)) {
+                if hasOlder, !WindowComposer.windowsInPlace(layout) {
                     log.notice("the screen was sliding between Spaces: keeping the older picture of space \(spaceID)")
                 } else {
                     self.store(snapshot, for: spaceID)
@@ -589,7 +639,7 @@ final class TransitionController {
         lastCompose = now
         let others = Set(layout.spaceIDs.enumerated().filter { $0.offset != layout.currentIndex }.map(\.element))
         WindowComposer.compose(
-            spaceIDs: others, screen: layout.screen, wallpaper: wallpapers[layout.displayID]?.image,
+            spaceIDs: others, displaySpaces: Set(layout.spaceIDs), screen: layout.screen, wallpaper: wallpapers[layout.displayID]?.image,
             current: current.image, includesDock: current.includesDock
         ) { [weak self] pictures, found, settled, holed in
             guard let self else { return }
@@ -784,6 +834,7 @@ final class TransitionController {
         overlay.render(progress: progress)
         CATransaction.commit()
         overlay.present()
+        log.notice("row shown, overlay in its own Space: \(self.overlay.hasOwnSpace)")
     }
 
     private func assignCards() {
@@ -858,7 +909,7 @@ final class TransitionController {
             // The live desktop is full size: the picture must be too before it can hand over.
             if abs(progress) < Config.revealStartDistance, overlay.spread == 0 {
                 // Close enough: the last points of travel finish below the fade.
-                if liveReady {
+                if liveReady, !mayBePulledBack {
                     startReveal()
                 } else if isSettled {
                     progress = 0
@@ -871,7 +922,7 @@ final class TransitionController {
 
         case .holding:
             startLiveCheckIfNeeded(force: now - max(phaseStart, dockPostTime) > 0.5)
-            if liveReady {
+            if liveReady, !mayBePulledBack {
                 startReveal()
             }
 
@@ -961,6 +1012,7 @@ final class TransitionController {
             }
             if let previous = self.lastSample, Snapshotter.samplesMatch(previous, sample) {
                 self.liveReady = true
+                self.showLivePicture(token)
                 return
             }
             if CACurrentMediaTime() > deadline {
@@ -973,6 +1025,21 @@ final class TransitionController {
                     self.sampleLiveDesktop(token, deadline: deadline)
                 }
             }
+        }
+    }
+
+    /// While the picture stays for a possible pull back, it is the live desktop's own picture: sharp, and with the
+    /// right menu bar. The one from the row has half the pixels, and the change to the real screen would show.
+    private func showLivePicture(_ token: Int) {
+        guard mayBePulledBack, let layout, layout.spaceIDs.indices.contains(baseIndex) else { return }
+        let spaceID = layout.spaceIDs[baseIndex]
+        snapshotter.captureBelow(windowNumber: overlay.windowNumber, screen: layout.screen, includesDock: !overlay.isBelowDock) { [weak self] snapshot in
+            guard let self, let snapshot, token == self.stabilityToken, self.phase == .settling || self.phase == .holding,
+                  self.dockHasLanded, WindowComposer.windowsInPlace(layout)
+            else { return }
+            self.store(snapshot, for: spaceID)
+            self.assignCards()
+            log.notice("live picture shown \(Int((CACurrentMediaTime() - self.dockPostTime) * 1000)) ms after the last switch")
         }
     }
 

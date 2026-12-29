@@ -120,7 +120,7 @@ func render(scale: CGFloat, to path: String) {
     var steps: [(String, String)] = [
         ("Drag Multiverse to Applications and open it.", ""),
         ("macOS can't verify the app: click Done, then go to", "System Settings → Privacy & Security, scroll down, Open Anyway."),
-        ("In System Settings → Privacy & Security turn Multiverse on in", "Screen & System Audio Recording, then Device Control and Data Access."),
+        ("In System Settings → Privacy & Security allow Multiverse in", "Screen & System Audio Recording, then System & App Protection Override."),
         ("Multiverse restarts by itself.", "Then hold three fingers on the trackpad, and slide."),
     ]
     if notarized { steps.remove(at: 1) }
