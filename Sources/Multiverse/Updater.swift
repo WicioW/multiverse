@@ -229,7 +229,8 @@ enum UpdateInstaller {
 }
 
 /// Looks for a new release at launch and once a day, without a window. When there is one, the menu
-/// offers "Install Update X". "Check for Updates…" in the menu asks GitHub at once and says the result.
+/// offers "Install Update X". After an update of macOS it looks each hour for a week, and a window offers the release.
+/// "Check for Updates…" in the menu asks GitHub at once and says the result.
 /// All of it runs on the main thread.
 final class Updater {
     private enum Activity {
@@ -262,11 +263,19 @@ final class Updater {
         }
     }
 
-    /// Checks now in the background, then every 24 hours.
+    private let systemUpdate = SystemUpdate()
+
+    /// Checks now in the background, then again and again.
     func startChecking() {
+        systemUpdate.note()
+        checkAndRepeat()
+    }
+
+    private func checkAndRepeat() {
         checkQuietly()
-        let timer = Timer(timeInterval: 24 * 3600, repeats: true) { [weak self] _ in self?.checkQuietly() }
-        timer.tolerance = 3600
+        let interval = systemUpdate.checkInterval()
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in self?.checkAndRepeat() }
+        timer.tolerance = interval / 24
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -279,12 +288,20 @@ final class Updater {
             else { return }
             available = release
             log.notice("update available: \(release.version, privacy: .public)")
+            // A window in the middle of a gesture would end it.
+            while GestureActivity.shared.busy { try? await Task.sleep(for: .seconds(1)) }
+            guard !isBusy, systemUpdate.shouldOffer(release.version) else { return }
+            log.notice("macOS was updated: offering \(release.version, privacy: .public) in a window")
+            SystemUpdateWindow.show(system: systemUpdate.system, current: systemUpdate.app, new: release.version) {
+                self.menuAction()
+            }
         }
     }
 
     /// The menu item: installs the update found in the background, or checks now.
     func menuAction() {
         guard !isBusy else { return }
+        SystemUpdateWindow.dismiss()
         if let available {
             install(available)
         } else {

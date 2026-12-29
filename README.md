@@ -95,10 +95,11 @@ After an update with something new, a bubble at the menu bar icon says what is n
 points at each new part in Settings. **What's New in …** in the menu, or **Show What's New** in
 Settings → Help, opens it again. After each update, a small window also asks once for support on Ko-fi.
 
-The menu also has **Open at Login** (on by default). Once a day the app asks GitHub whether a newer
-release exists and, if so, shows a blue **Update available** banner at the top of the menu. One click downloads it,
-checks that it is a signed release of Multiverse, replaces the app and restarts it. Nothing
-installs without that click, and an update keeps your permissions.
+The menu also has **Open at Login** (on by default). Once a day (each hour in the week after
+a macOS update) the app asks GitHub whether a newer release exists and, if so, shows a blue
+**Update available** banner at the top of the menu. One click downloads it, checks that it is a signed
+release of Multiverse, replaces the app and restarts it. Nothing installs without that click, and an update keeps your permissions. When macOS was updated and a newer
+Multiverse waits, a small window offers it too, once.
 
 ## Permissions
 
@@ -162,7 +163,7 @@ Multiverse is built from the code of Interspace and keeps its parts:
 ### Does it record my screen?
 It takes still pictures of your Spaces, which is why it needs the Screen Recording permission. They
 stay in the app's memory to draw the row; nothing is written to disk or sent anywhere. The only
-network request is the daily update check to `api.github.com`.
+network request is the update check to `api.github.com`.
 
 ### Does it use private APIs?
 Yes: `MultitouchSupport` for the fingers, CoreGraphics services for the list of Spaces and the
