@@ -52,11 +52,9 @@ macOS 27 with Apple Silicon and a built-in trackpad; the Intel build is untested
    (always the latest [release](../../releases/latest)), open it and drag `Multiverse.app` to
    `Applications`.
 2. Open it. macOS asks once whether to open an app downloaded from the internet. Click **Open**.
-3. Allow the two permissions Multiverse asks for (see [Permissions](#permissions)): first
-   **Screen & System Audio Recording**, then **System & App Protection Override** (called Device Control
-   and Data Access on macOS 27.0–27.2, and Accessibility before). On macOS 27.3 and later, click **+**
-   below that list, choose Multiverse, and click **Override System Protections**. Multiverse restarts by
-   itself when it gets the second permission, and then both work.
+3. Allow **Screen & System Audio Recording** when Multiverse asks for it. Before macOS 27.3 it needs one
+   more permission: **Device Control and Data Access** on macOS 27.0–27.2, called **Accessibility**
+   before (see [Permissions](#permissions)). Multiverse restarts by itself when it has what it needs.
 
 Or with [Homebrew](https://brew.sh) (step 3 still applies):
 ```bash
@@ -106,10 +104,14 @@ installs without that click, and an update keeps your permissions.
 
 | Permission | Why |
 |---|---|
-| **System & App Protection Override** (Device Control and Data Access on macOS 27.0–27.2, Accessibility before) | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to tell the Dock to switch to the Space you picked |
 | **Screen & System Audio Recording** | To take the pictures of your Spaces that the row shows. Only the screen is captured, never audio |
+| **Device Control and Data Access** (macOS 27.0–27.2) or **Accessibility** (before): not needed from macOS 27.3 | To take the swipe that follows a hold away from macOS, so it does not switch Spaces by itself, and to switch to the Space you picked |
 
-Without both, Multiverse does nothing and the normal swipe works as before.
+Without them, Multiverse does nothing and the normal swipe works as before.
+
+On macOS 27.3 and later Multiverse does not need **System & App Protection Override**: while you hold the
+row, it turns the macOS swipe between full-screen apps off, and back on when you let go. If you allowed it
+for an earlier version, you can remove it.
 
 ## Compared with other ways to switch Spaces
 
@@ -164,13 +166,14 @@ network request is the daily update check to `api.github.com`.
 
 ### Does it use private APIs?
 Yes: `MultitouchSupport` for the fingers, CoreGraphics services for the list of Spaces and the
-windows on each, and a synthetic Dock swipe event whose format comes from macOS 27. It needs no
+windows on each, a synthetic Dock swipe event whose format comes from macOS 27, and from macOS 27.3 its own invisible
+window on the Space you pick, which the Dock follows. It needs no
 changes to System Integrity Protection, but a macOS update can break it, and it cannot go to the
 App Store.
 
 ### After an update, Multiverse asks for its permissions again
 From 0.1.16 Multiverse is signed and notarized by Apple. macOS treats that copy as a new app, so after
-the update from an earlier version it asks once more for both permissions: allow Multiverse in the
+the update from an earlier version it asks once more for its permissions: allow Multiverse in the
 windows that open. Multiverse clears its old entries in the list itself, so there is only one to allow.
 
 ### A window is missing from a thumbnail

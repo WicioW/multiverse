@@ -76,27 +76,18 @@ final class SettingsNavigation: ObservableObject {
     @Published var page: SettingsPage = .trackpad
 }
 
-/// The two permissions, with a page of their own in the settings while one is missing.
+/// The permissions (from macOS 27.3 only Screen Recording), with a page of their own in the settings while one is missing.
 final class Permissions: ObservableObject {
     @Published var accessibility = true
     @Published var screenRecording = true
     var openAccessibility: () -> Void = {}
     /// What System Settings calls the Accessibility permission. The permission is the same one under each name.
     static var accessibilityName: String {
-        if addsAppByHand { return "System & App Protection Override" }
         if #available(macOS 27.0, *) { return "Device Control and Data Access" }
         return "Accessibility"
     }
-    /// "Choose Apps" of macOS 27.3 gives access to single apps only: AXIsProcessTrusted() can then say yes while
-    /// the gesture tap and the swipes for the Dock do not work. Posting events needs the full access.
-    static var hasAccessibility: Bool {
-        AXIsProcessTrusted() && (!addsAppByHand || CGPreflightPostEventAccess())
-    }
-    /// From macOS 27.3 the list has no switch for an app that asked: the user adds the app with the + button.
-    static var addsAppByHand: Bool {
-        if #available(macOS 27.3, *) { return true }
-        return false
-    }
+    /// Not needed with `SpaceJump`.
+    static var hasAccessibility: Bool { SpaceJump.isOn || AXIsProcessTrusted() }
     var openScreenRecording: () -> Void = {}
 }
 
@@ -192,10 +183,12 @@ private struct PermissionsPage: View {
             Section {
                 PermissionRow(title: "Screen & System Audio Recording", granted: permissions.screenRecording,
                               open: permissions.openScreenRecording)
-                PermissionRow(title: Permissions.accessibilityName, granted: permissions.accessibility,
-                              open: permissions.openAccessibility)
+                if !SpaceJump.isOn {
+                    PermissionRow(title: Permissions.accessibilityName, granted: permissions.accessibility,
+                                  open: permissions.openAccessibility)
+                }
             } footer: {
-                Text("Multiverse does nothing until both are on.")
+                Text(SpaceJump.isOn ? "Multiverse does nothing until it is on." : "Multiverse does nothing until both are on.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

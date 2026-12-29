@@ -21,6 +21,18 @@ enum WhatsNew {
     // shortcut: only the entry of the running version shows, also after skipping versions; list older
     // entries too if updates that skip a version with news become common.
     static let entries: [String: Entry] = [
+        "0.1.24": Entry(
+            items: [
+                Item(symbol: "lock.open", title: "One permission less on macOS 27.3",
+                     text: "Multiverse no longer needs System & App Protection Override. You can turn it off in "
+                        + "System Settings → Privacy & Security."),
+                Item(symbol: "arrow.right.to.line", title: "Straight to a Space far away",
+                     text: "On macOS 27.3 the way there is one jump, not one step for each Space in between."),
+                Item(symbol: "computermouse", title: "The mouse can wait",
+                     text: "Hold the button without moving for as long as you like: the row stays until you let go."),
+            ],
+            steps: []
+        ),
         "0.1.23": Entry(
             items: [
                 Item(symbol: "sparkles", title: "No flash on macOS 27.3",

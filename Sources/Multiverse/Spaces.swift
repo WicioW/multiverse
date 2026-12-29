@@ -179,6 +179,16 @@ enum Spaces {
         _ = setLevel(mainConnection(), overlaySpace, aboveOthers ? 1 : 0)
     }
 
+    private typealias MoveWindowsFn = @convention(c) (Int32, CFArray, UInt64) -> Void
+    private static let moveWindows = skyLight("SLSMoveWindowsToManagedSpace", as: MoveWindowsFn.self)
+
+    /// Puts one of our own windows on a Space of the user. macOS refuses it for the windows of other apps.
+    static func move(windowNumber: Int, to space: UInt64) -> Bool {
+        guard windowNumber > 0, let mainConnection, let moveWindows else { return false }
+        moveWindows(mainConnection(), [NSNumber(value: windowNumber)] as CFArray, space)
+        return spaces(ofWindow: windowNumber) == [space]
+    }
+
     /// The spaces a window is on. Empty when unknown, or when the window was never on screen.
     static func spaces(ofWindow windowNumber: Int) -> [UInt64] {
         guard windowNumber > 0, let mainConnection, let copySpacesForWindows else { return [] }

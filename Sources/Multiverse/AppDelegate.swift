@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let supportColor = NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1)  // Ko-fi coral
     static let repositoryURL = URL(string: "https://github.com/WicioW/multiverse")!
     private var permissionTimer: Timer?
+    private let systemSwipe = SystemSwipe()
 
     private var hasAccessibility = false
     private var hasScreenRecording = false
@@ -40,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var heartbeat: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // After a crash in the middle of a gesture.
+        systemSwipe.restore()
         setUpStatusItem()
         guideWindow.settings = settingsWindow
         settingsWindow.showGuide = { [weak self] in self?.guideWindow.start() }
@@ -64,7 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // swipes reach macOS or Interspace.
             self?.gestureActive = busy
             GestureActivity.shared.busy = busy
-            if busy {
+            if SpaceJump.isOn {
+                // No permission, no tap: macOS stops its own swipe for the time of ours.
+                if busy { self?.systemSwipe.hold() } else { self?.systemSwipe.restore() }
+            } else if busy {
                 let made = ds_tap_install()
                 ds_tap_set_suppress(made)
                 if made != !(self?.tapFailed ?? false) { self?.tapFailed = !made; self?.log.notice("gesture tap made: \(made)") }
@@ -104,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Allow Multiverse again"
                 alert.informativeText = "Multiverse is now signed and notarized by Apple, so macOS asks once more "
-                    + "for its two permissions. Allow Multiverse in the windows that open next. "
+                    + "for its permissions. Allow Multiverse in the windows that open next. "
                     + (hadScreenRecording ? "" : Self.screenRecordingHelp)
                 alert.addButton(withTitle: "Continue")
                 NSApp.activate(ignoringOtherApps: true)
@@ -115,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Both prompts appear one time. The timer below sees the result.
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(prompt)
+        if !SpaceJump.isOn { _ = AXIsProcessTrustedWithOptions(prompt) }
         if !CGPreflightScreenCaptureAccess() {
             // A menu bar app is never in front, and macOS may then refuse the prompt without showing it.
             NSApp.activate(ignoringOtherApps: true)
@@ -141,12 +147,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         evaluate()
 
-        // From macOS 27.3 the list has no switch to turn on, so the steps are shown here. With Screen Recording
-        // missing too, that one comes first, and the steps follow at the launch after it.
-        if Permissions.addsAppByHand, !hasAccessibility, CGPreflightScreenCaptureAccess() {
-            DispatchQueue.main.async { [weak self] in self?.openAccessibilitySettings() }
-        }
-
         // Diagnostic: once a minute, how many trackpad callbacks came in. Moving the pointer makes callbacks,
         // so 0 after use of the trackpad means the private framework stopped.
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
@@ -170,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         controller.onBusyChanged?(false)
+        systemSwipe.restore(now: true)
     }
 
     /// After Screen Recording is turned on, System Settings quits Multiverse and macOS opens it again
@@ -332,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Near the top, so the orange icon leads straight to what is wrong.
             let missing = [hasAccessibility, hasScreenRecording].filter { !$0 }.count
             let header = infoItem(missing > 0
-                ? "Multiverse needs \(missing == 1 ? "one more permission" : "two permissions") to work:"
+                ? "Multiverse needs \(missing == 2 ? "two permissions" : SpaceJump.isOn ? "one permission" : "one more permission") to work:"
                 : "Multiverse can't work right now:")
             header.image = Self.symbol("exclamationmark.triangle.fill", color: .systemOrange)
             menu.addItem(header)
@@ -438,20 +439,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAccessibilitySettings() {
-        if Permissions.addsAppByHand {
-            let alert = NSAlert()
-            alert.messageText = "Allow Multiverse in \(Permissions.accessibilityName)"
-            alert.informativeText = "1. If Multiverse is already in the list, remove it with the − button.\n"
-                + "2. Click + below the list and choose Multiverse.\n"
-                + "3. Click the gray Override System Protections, not Choose Apps.\n"
-                + "4. Click OK next to each item, then Allow System & App Protection Override.\n\n"
-                + "macOS shows a strong warning, because this permission lets an app control the whole Mac. "
-                + "Multiverse uses it only to catch the gesture and to switch Spaces."
-            alert.addButton(withTitle: "Open Settings")
-            alert.addButton(withTitle: "Cancel")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-        }
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     }
 
@@ -516,6 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// this process holds a dead tap, so it does not wait for an orderly quit. Interspace gets its swipe back.
     private func relaunchNow() {
         controller.onBusyChanged?(false)
+        systemSwipe.restore(now: true)
         let opener = Process()
         opener.executableURL = URL(fileURLWithPath: "/bin/sh")
         opener.arguments = ["-c", "sleep 0.5; /usr/bin/open -n \"$0\" --args --replace", Bundle.main.bundlePath]

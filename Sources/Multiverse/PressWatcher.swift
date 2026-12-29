@@ -1,9 +1,9 @@
-import CoreGraphics
-import Foundation
+import AppKit
 
 /// Takes a click of the trackpad made while three fingers touch, so it clicks nothing, and reports it.
 /// Its event tap exists only while `isWatching` is true (three fingers down) or a taken press is not
 /// released yet: a tap whose app loses Accessibility holds every click of the user, so it never stays.
+/// With `SpaceJump` there is no permission for a tap: an invisible window under the pointer takes the click.
 final class PressWatcher {
     var onPress: (() -> Void)?
     var isWatching = false {
@@ -16,10 +16,12 @@ final class PressWatcher {
     private var pressed = false
 
     private func update() {
-        if isWatching || pressed { install() } else { remove() }
+        // With the catcher nothing reads the button after the fingers lift, so it leaves with them.
+        if isWatching || (pressed && !SpaceJump.isOn) { install() } else { remove() }
     }
 
     private func install() {
+        if SpaceJump.isOn { return showCatcher() }
         guard tap == nil else { return }
         let types: [CGEventType] = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         let mask = types.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << $1.rawValue }
@@ -37,7 +39,27 @@ final class PressWatcher {
         self.source = source
     }
 
+    private let catcher = ClickCatcher(size: 120)
+
+    private func showCatcher() {
+        guard !catcher.isVisible else { return }
+        catcher.show()
+        // A button held since before the fingers came is not a press.
+        pressed = NSEvent.pressedMouseButtons != 0
+    }
+
+    /// For each trackpad frame, with `SpaceJump`: the catcher only takes the click away from the app below. macOS
+    /// calls some presses with three fingers a right click, so any button counts.
+    func readButton() {
+        guard SpaceJump.isOn, isWatching else { return }
+        let down = NSEvent.pressedMouseButtons != 0
+        guard down != pressed else { return }
+        pressed = down
+        if down { onPress?() }
+    }
+
     private func remove() {
+        if SpaceJump.isOn { return catcher.hide() }
         guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }

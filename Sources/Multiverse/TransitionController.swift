@@ -131,6 +131,7 @@ final class TransitionController {
         recognizer.waitsForPress = start == .press
         recognizer.handle(frame)
         press.isWatching = start == .press && frame.points.count >= 3
+        press.readButton()
     }
 
     /// A frame from the middle mouse button: only `startMouse` starts the row, so movement before it does not end the press.
@@ -393,7 +394,10 @@ final class TransitionController {
         return 0
     }
 
+    private var releasedAt: CFTimeInterval = 0
+
     private func commit(target: Int) {
+        releasedAt = CACurrentMediaTime()
         if target != 0 {
             retarget(by: target)
         }
@@ -468,7 +472,8 @@ final class TransitionController {
         }
         // Each Dock switch shows the live screen for one frame, whatever the overlay's level. Once the chosen
         // screen is full size that frame looks like the picture; in the row it shows as a flash.
-        if overlay.isVisible, overlay.spread > 0 { return }
+        // A jump has no such frame, and it takes longer: it starts at the release.
+        if overlay.isVisible, overlay.spread > 0, !SpaceJump.isOn { return }
         if !postSwitch(baseIndex > dockIndex ? 1 : -1) {
             followDock(readDock: false)
         }
@@ -499,6 +504,7 @@ final class TransitionController {
     /// The Dock was seen on the chosen Space since the last swipe.
     private var landed = false
     private var pullBacks = 0
+    private let spaceJump = SpaceJump()
     private static let pullBackWindow: CFTimeInterval = 0.5
     /// After a pull back the Dock rests on that Space until the app is done with its activation (about 0.12 s).
     /// Sent on at once, it is pulled back again when the next Space has a window of the same app.
@@ -573,6 +579,9 @@ final class TransitionController {
         if overlay.ensureOnAllSpaces(layout.spaceIDs) {
             log.notice("replaced the overlay window at the switch: it had left its Space")
         }
+        if SpaceJump.isOn {
+            return jump(to: overlay.isVisible ? baseIndex : dockIndex + target, in: layout)
+        }
         // Below the overlay, switch with no Dock: each Dock switch leaves out the overlay for one frame and
         // shows the old space, which flashes. This goes straight to the chosen space.
         if overlay.isVisible, Spaces.canSwitchWithoutDock, live.spaceIDs.indices.contains(live.currentIndex),
@@ -590,6 +599,40 @@ final class TransitionController {
         dockPostTime = CACurrentMediaTime()
         lastSwitch = (layout.displayUUID, layout.spaceIDs, dockIndex, dockPostTime)
         return true
+    }
+
+    private func jump(to index: Int, in layout: SpaceLayout) -> Bool {
+        guard spaceJump.go(to: layout.spaceIDs[index], on: layout.screen, mayFinish: { [weak self] in self?.phase != .dragging })
+        else { return false }
+        dockIndex = index
+        dockPostTime = CACurrentMediaTime()
+        lastSwitch = (layout.displayUUID, layout.spaceIDs, dockIndex, dockPostTime)
+        return true
+    }
+
+    /// Where the row rests under the fingers, and since when.
+    private var rest: (place: CGFloat, since: CFTimeInterval) = (0, 0)
+    private static let restBeforeJump: CFTimeInterval = 0.12
+
+    /// A jump takes about 0.4 s. When the fingers rest on a Space it starts below the row, so it is done or almost
+    /// done at the release. When they move on, the next rest or the release jumps again.
+    private func jumpAhead(_ now: CFTimeInterval) {
+        guard let layout, pendingRelease == nil,
+              AppSettings.shared.mouseActive ? !MouseSource.appDrags : SystemSwipe.trackpadIsQuiet && spaceJump.earlyDrops < 2
+        else { return }
+        let place = CGFloat(baseIndex) + progress
+        if abs(place - rest.place) > 0.03 {
+            rest = (place, now)
+            return
+        }
+        let goal = baseIndex + target(for: progress)
+        guard now - rest.since > Self.restBeforeJump, goal != dockIndex, layout.spaceIDs.indices.contains(goal),
+              dockPostTime == 0 || dockIsOn(dockIndex),
+              let live = Spaces.layout(for: layout.screen), live.spaceIDs == layout.spaceIDs
+        else { return }
+        guard jump(to: goal, in: layout) else { return }
+        didSwitch = true
+        log.notice("jump ahead to index \(goal) while the fingers rest")
     }
 
     // MARK: - Snapshot
@@ -959,6 +1002,7 @@ final class TransitionController {
                     overlay.setIndicator(settings.joystickIndicator, state)
                 }
                 overlay.render(progress: progress)
+                if SpaceJump.isOn { jumpAhead(CACurrentMediaTime()) }
             }
 
         case .idle:
@@ -980,7 +1024,7 @@ final class TransitionController {
             return
         }
         // The Dock still has a switch to do.
-        guard dockIndex == baseIndex else { return }
+        guard dockIndex == baseIndex, !spaceJump.isBusy else { return }
         guard force || (abs(progress) < Config.liveCheckStartDistance && dockHasLanded) else { return }
         stabilityStarted = true
         lastSample = nil
@@ -1075,6 +1119,7 @@ final class TransitionController {
         let switched = didSwitch && overlay.isVisible
         if overlay.isVisible {
             overlay.hide()
+            if switched { log.notice("on the new Space \(Int((CACurrentMediaTime() - self.releasedAt) * 1000)) ms after the release") }
         }
         stabilityToken += 1
         stabilityStarted = false

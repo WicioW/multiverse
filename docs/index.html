@@ -192,12 +192,12 @@ footer p { margin-top: 24px; text-align: center; }
 <section class="wrap reveal" id="install">
   <div class="center">
     <h2 class="heading-3">Running in three steps</h2>
-    <p class="lead body-3">Multiverse needs two permissions to see your trackpad and your Spaces.</p>
+    <p class="lead body-3">Multiverse needs your permission to take the pictures of your Spaces.</p>
   </div>
   <div class="grid steps">
     <div class="card"><div class="n">Step 1</div><h3 class="heading-6">Download and drag</h3><p>Open the disk image and drag Multiverse to Applications.</p></div>
     <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Open it</h3><p>Open Multiverse from Applications. macOS asks once whether to open an app downloaded from the internet: click Open.</p></div>
-    <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Allow two permissions</h3><p>Screen Recording first, then System &amp; App Protection Override (Device Control and Data Access on macOS 27.0–27.2, Accessibility before). On macOS 27.3 and later, click + below the list, choose Multiverse, and click Override System Protections. Multiverse restarts by itself, and then you hold three fingers on the trackpad and slide.</p></div>
+    <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Allow Screen Recording</h3><p>Before macOS 27.3, also Device Control and Data Access (called Accessibility before macOS 27). Multiverse restarts by itself, and then you hold three fingers on the trackpad and slide.</p></div>
   </div>
   <div class="brew"><p>Or with <a href="https://brew.sh">Homebrew</a>, then step 3:</p>
 <pre><code>brew tap wiciow/multiverse
@@ -206,7 +206,7 @@ brew install --cask multiverse</code></pre></div>
   <div class="table">
     <table>
       <tr><th>Permission</th><th>Why Multiverse needs it</th></tr>
-      <tr><td>System &amp; App Protection Override (Device Control and Data Access on macOS 27.0–27.2, Accessibility before)</td><td>To keep macOS from switching by itself during the held swipe, and to tell the Dock which desktop you picked</td></tr>
+      <tr><td>Device Control and Data Access (macOS 27.0–27.2) or Accessibility (before). Not needed from macOS 27.3</td><td>To keep macOS from switching by itself during the held swipe, and to switch to the desktop you picked</td></tr>
       <tr><td>Screen Recording</td><td>To take the pictures of your desktops that the row shows. Never audio, never saved, never sent</td></tr>
     </table>
   </div>

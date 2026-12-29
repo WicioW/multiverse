@@ -312,7 +312,7 @@ final class Updater {
             available = release
             let text = release.version == current
                 ? "This version is now signed by Apple. Multiverse downloads it, installs it, and opens again. "
-                    + "macOS then asks once more for its two permissions."
+                    + "macOS then asks once more for its permissions."
                 : "You have version \(current). Multiverse downloads the update, installs it, and opens again."
             guard ask(
                 "Multiverse \(release.version) is available", text,
@@ -325,7 +325,7 @@ final class Updater {
     private func install(_ release: Release) {
         guard UpdateInstaller.isReleaseBuild else {
             // Built from source: it has the signature of this Mac, so a release cannot take its place
-            // without the two permissions being lost. Build the new version from source instead.
+            // without its permissions being lost. Build the new version from source instead.
             if ask(
                 "Multiverse \(release.version) is available",
                 "This copy was built from source. Download the new version, or build it from the source again.",

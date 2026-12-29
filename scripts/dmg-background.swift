@@ -1,5 +1,5 @@
 // The picture behind the DMG window (scripts/make-dmg.sh): Multiverse as a star torn into Applications
-// as a black hole, and below the steps of the first launch: Open Anyway and the two permissions.
+// as a black hole, and below the steps of the first launch: Open Anyway and the permissions.
 // Writes background.png and background@2x.png into the folder given as argument.
 // The window is 640 × 470; icon centers must match make-dmg.sh. Coordinates here are top-left, like Finder's.
 import AppKit
@@ -120,7 +120,7 @@ func render(scale: CGFloat, to path: String) {
     var steps: [(String, String)] = [
         ("Drag Multiverse to Applications and open it.", ""),
         ("macOS can't verify the app: click Done, then go to", "System Settings → Privacy & Security, scroll down, Open Anyway."),
-        ("In System Settings → Privacy & Security allow Multiverse in", "Screen & System Audio Recording, then System & App Protection Override."),
+        ("In System Settings → Privacy & Security allow Multiverse in", "Screen & System Audio Recording. Before macOS 27.3, also in Accessibility."),
         ("Multiverse restarts by itself.", "Then hold three fingers on the trackpad, and slide."),
     ]
     if notarized { steps.remove(at: 1) }
